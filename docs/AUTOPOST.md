@@ -1,0 +1,78 @@
+# Automatic posting (news bot on the VPS)
+
+Owner, 2026-12-01: every day at **03:00 Bangkok time** the news bot finds the newest defense articles, **2 per
+site category** (Land, Air, Naval, Space, Global news, Business, Asia, Middle East and Africa, Europe, U.S.), and
+the site publishes them at once (the publishers already gave permission): headline, published time, main picture
+(WebP + AVIF), the text cleaned to the site's own HTML, the publisher in the credits line and a link to the
+original at the end. No draft step.
+
+**On / off and the number per category: Admin → Settings → Automatic posting.** The card also shows the last
+run: when, how many were added, the stories (links to the editor) and the problems.
+
+## The parts
+
+| Part | Where on the VPS | In the repo |
+|---|---|---|
+| News bot (Python) | `/opt/newsbot/` (user `newsbot`) | not in git: `D:\mstar companies\bot system` |
+| Importer | `/var/www/globalarmspost.com/backend/app/cli/import-articles.php` (runs as `www-data`) | `public/app/cli/import-articles.php` |
+| Daily script | `/opt/newsbot/run-daily.sh` | `scripts/autopost/run-daily.sh` |
+| Timer | `/etc/cron.d/globalarmspost-newsbot` (20:00 UTC = 03:00 Bangkok) | `scripts/autopost/globalarmspost-newsbot.cron` |
+| Log rotation | `/etc/logrotate.d/newsbot` | `scripts/autopost/newsbot.logrotate` |
+| Log | `/opt/newsbot/logs/daily.log` | |
+
+How one run goes: `run-daily.sh` asks the site whether automatic posting is on (`import-articles.php --check`,
+"on 2" or "off"); if on, the bot runs `python -m newsbot run --per-category 2 --days 2` and writes
+`/opt/newsbot/out/site-articles.json` (headline, link, publisher, time, site categories with the main one first);
+then the importer (`--auto`) adds at most 2 new stories per main category, skips any already on the site, and saves
+the report the Settings page shows. One run at a time (lock file `backend/storage/autopost.lock`).
+
+The bot lists **spares** (about 4 candidates per category for 2 stories): a publisher that refuses the site's
+download (HTTP 403) or whose text cannot be read is skipped, and the next article of that category is used. Refusing
+sites are respected, never worked around (owner, 2026-12-01).
+
+**It only adds.** Nothing on the site is deleted or rewritten: the stories already there (up to 19 Nov 2026 when
+this was set up) stay as they are; an existing story with the same headline is skipped (it may only get a missing
+picture or an extra category). The bot looks back 2 days, so it does not fill older gaps by itself.
+
+The importer fetches pages and pictures only from public internet addresses (never the server itself or its
+network), pinned to the checked address with every redirect checked again (`app/lib/remote.php`).
+
+## Setup on the VPS (once)
+
+The owner does these one at a time in the VPS terminal (Hostinger → VPS → Browser terminal, signed in as root),
+with a screenshot after each. Nothing of agemaglobal.com or mstardefense is touched.
+
+1. **Upload the new site code** (the importer and the Settings card) the usual way (`docs/DEPLOY.md`, the VPS part).
+2. **PHP parts the importer needs:**
+   `php8.5 -m | grep -E -i '^(curl|gd|dom|mbstring|pdo_sqlite)$'` must list all five. Missing ones:
+   `apt install php8.5-curl php8.5-gd php8.5-xml php8.5-mbstring php8.5-sqlite3`.
+3. **Python:** `apt install python3 python3-venv`.
+4. **The bot user and folder:** `useradd --system --home /opt/newsbot --shell /usr/sbin/nologin newsbot`, then
+   `mkdir -p /opt/newsbot`.
+5. **Upload the bot:** on the PC, in PowerShell:
+   `tar -czf D:\dev\tmp\newsbot.tar.gz --exclude=.venv --exclude=logs --exclude=out --exclude=out_ns --exclude=__pycache__ --exclude=newsbot.sqlite3* -C "D:\mstar companies\bot system" .`
+   then `scp D:\dev\tmp\newsbot.tar.gz root@72.62.3.111:/opt/newsbot/` and on the VPS
+   `tar -xzf /opt/newsbot/newsbot.tar.gz -C /opt/newsbot`.
+6. **Bot packages:** `python3 -m venv /opt/newsbot/.venv && /opt/newsbot/.venv/bin/pip install -r /opt/newsbot/requirements.txt`.
+7. **The daily script and the timer:** copy `scripts/autopost/run-daily.sh` to `/opt/newsbot/run-daily.sh`,
+   `globalarmspost-newsbot.cron` to `/etc/cron.d/globalarmspost-newsbot`, `newsbot.logrotate` to
+   `/etc/logrotate.d/newsbot`; then
+   `chmod 755 /opt/newsbot/run-daily.sh && chmod 644 /etc/cron.d/globalarmspost-newsbot && chown -R newsbot:newsbot /opt/newsbot && mkdir -p /opt/newsbot/logs`.
+   The script itself stays root-owned: `chown root:root /opt/newsbot/run-daily.sh` (cron runs it as root).
+8. **Clock:** `timedatectl` must say `Time zone: Etc/UTC` (the timer's 20:00 is UTC). Otherwise change the hour in
+   the cron file.
+9. **First run by hand:** `/opt/newsbot/run-daily.sh`, then `tail -n 60 /opt/newsbot/logs/daily.log`, and look
+   at Admin → Settings → Automatic posting and the homepage.
+10. **The PC:** turn off its own 07:30 job so the PC no longer runs the bot:
+    `schtasks /Change /TN "newsbot daily digest" /DISABLE`.
+
+## Every day after that
+
+Nothing. To stop: Admin → Settings → Automatic posting → untick → Save. To see what happened:
+the Settings card, or `tail -n 100 /opt/newsbot/logs/daily.log` on the VPS.
+
+## On the PC (by hand, into the local site in live/)
+
+`php -d extension=pdo_sqlite -d extension=gd scripts/import-articles.php "D:/mstar companies/bot system/out/site-articles.json" [--dry-run]`
+(the same importer; also reads the older `out/articles.md`). Bot in website mode on the PC:
+`.venv\Scripts\python.exe -m newsbot run --per-category 2 --days 2`.

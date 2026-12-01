@@ -731,6 +731,15 @@ function admin_settings(array $user): never
             }
             admin_redirect('/admin/settings');
         }
+        if ($action === 'autopost') {
+            // Automatic posting (2026-12-01): the server's daily job (app/cli/import-articles.php --auto) reads these.
+            $per = max(1, min(10, (int) ($_POST['autopost_per_category'] ?? 2)));
+            setting_save('autopost_enabled', !empty($_POST['autopost_enabled']) ? '1' : '0');
+            setting_save('autopost_per_category', (string) $per);
+            audit('settings.autopost', (!empty($_POST['autopost_enabled']) ? 'on' : 'off') . ", $per per category");
+            flash(!empty($_POST['autopost_enabled']) ? 'Automatic posting is on.' : 'Automatic posting is off. The daily job will add nothing until you turn it on again.');
+            admin_redirect('/admin/settings');
+        }
         if ($action === 'cache') {
             $n = cache_clear();
             audit('cache.clear', $n . ' pages');
@@ -748,8 +757,10 @@ function admin_settings(array $user): never
         admin_redirect('/admin/settings');
     }
     $stats = cache_stats();
+    $last = json_decode(setting('autopost_last'), true);
     admin_page($user, 'Settings', 'settings', 'settings', [
         'stats' => $stats,
+        'autopost' => is_array($last) ? $last : null,
         'terms' => (int) (q_one('SELECT COUNT(*) AS n FROM search_terms')['n'] ?? 0),
         'docs' => (int) (q_one('SELECT COUNT(*) AS n FROM search_docs')['n'] ?? 0),
     ]);

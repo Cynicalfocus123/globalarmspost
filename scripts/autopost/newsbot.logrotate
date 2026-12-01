@@ -1,0 +1,9 @@
+# Copy to /etc/logrotate.d/newsbot: keeps 8 weeks of the daily job's log, compressed.
+/opt/newsbot/logs/*.log {
+    weekly
+    rotate 8
+    compress
+    missingok
+    notifempty
+    copytruncate
+}

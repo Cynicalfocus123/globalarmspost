@@ -3,6 +3,7 @@ declare(strict_types=1);
 /** @var int $terms */
 /** @var int $docs */
 /** @var array{files: int, bytes: int} $stats */
+/** @var array<string, mixed>|null $autopost */
 
 // Settings (task F17): the site (name, tagline, about text, site address, time zone, stories per category page),
 // the trending tags row, the page cache, and the search index tools. Every save clears the page cache.
@@ -62,6 +63,41 @@ $tz = setting('timezone', 'UTC');
   </section>
 
   <button class="a-btn" type="submit">Save settings</button>
+</form>
+
+<form method="post" action="/admin/settings" class="a-form autopost-form">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="autopost">
+  <section class="a-card" id="autopost">
+    <h2 class="a-h">Automatic posting</h2>
+    <p class="a-small">Every day at 3:00 (Bangkok time) the news bot on the server finds the newest defense
+      articles and publishes them here, with the publisher's name in the credits line and a link to the original.
+      Turn it off here to stop it; nothing else needs to change.</p>
+    <label class="a-check"><input type="checkbox" name="autopost_enabled" value="1"<?= setting('autopost_enabled', '1') === '1' ? ' checked' : '' ?>> Post new stories automatically every day</label>
+    <label class="a-lbl" for="ap-per">Stories per category each day</label>
+    <input id="ap-per" name="autopost_per_category" type="number" inputmode="numeric" min="1" max="10" value="<?= e(setting('autopost_per_category', '2')) ?>">
+    <h3 class="a-h3">Last run</h3>
+    <?php if ($autopost === null): ?>
+    <p class="a-mute autopost-last">No run yet.</p>
+    <?php else: ?>
+    <p class="a-small autopost-last"><?= e(fmt_full((string) ($autopost['at'] ?? ''))) ?>:
+      <?= (int) ($autopost['added'] ?? 0) ?> added, <?= (int) ($autopost['skipped'] ?? 0) ?> already here,
+      <?= (int) ($autopost['problem_count'] ?? 0) ?> problem<?= (int) ($autopost['problem_count'] ?? 0) === 1 ? '' : 's' ?>.</p>
+    <?php if (!empty($autopost['stories']) && is_array($autopost['stories'])): ?>
+    <ul class="a-list autopost-stories">
+      <?php foreach ($autopost['stories'] as $st): ?>
+      <li><span class="a-pill"><?= e((string) ($st['category'] ?? '')) ?></span><a href="/admin/stories/<?= (int) ($st['id'] ?? 0) ?>"><?= e((string) ($st['title'] ?? '')) ?></a></li>
+      <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
+    <?php if (!empty($autopost['problems']) && is_array($autopost['problems'])): ?>
+    <details class="autopost-problems"><summary class="a-small">Problems (articles that could not be added)</summary>
+      <ul class="a-small"><?php foreach ($autopost['problems'] as $pr): ?><li><?= e((string) $pr) ?></li><?php endforeach; ?></ul>
+    </details>
+    <?php endif; ?>
+    <?php endif; ?>
+    <button class="a-btn" type="submit">Save automatic posting</button>
+  </section>
 </form>
 
 <section class="a-card">

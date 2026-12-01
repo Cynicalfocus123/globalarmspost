@@ -1,5 +1,7 @@
 # Deploy to Hostinger
 
+> Since 18 Nov 2026 the live site runs on the KVM VPS. **Automatic posting** (the daily news bot, task B25) is set up there once with `docs/AUTOPOST.md`; after that, deploying new code also updates its importer (`backend/app/cli/import-articles.php`).
+
 `live/` (built by `npm run build:live`, checked by `npm run verify:live`) has two folders. Nothing is shared between them: every picture, stylesheet, script and font is in `frontend/`; all code and the server's own data are in `backend/`.
 
 ```

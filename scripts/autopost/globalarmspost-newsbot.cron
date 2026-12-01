@@ -1,0 +1,6 @@
+# Automatic posting for globalarmspost.com (docs/AUTOPOST.md). Copy to /etc/cron.d/globalarmspost-newsbot
+# (owner root, mode 644). 03:00 in Bangkok = 20:00 UTC the day before; the VPS clock is UTC (check: timedatectl).
+# Turn it on or off in Admin -> Settings -> Automatic posting, not here.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 20 * * * root /opt/newsbot/run-daily.sh
