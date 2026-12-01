@@ -77,8 +77,12 @@ test('Admin -> Settings turns automatic posting on and off; the importer reads i
     const on = importer(info, ['--check']);
     expect(on.code, on.out).toBe(0);
     expect(on.out.trim()).toBe('on 2');
-    // Out-of-range numbers are kept within 1-10.
-    await saveAutopost(page, true, 99);
+    // Out-of-range numbers are kept within 1-10 by the server too (the browser's box already stops at 10, so the
+    // form is sent directly here).
+    const html = await (await page.request.get('/admin/settings')).text();
+    const token = /name="_csrf" value="([^"]+)"/.exec(html)![1];
+    const res = await page.request.post('/admin/settings', { form: { _csrf: token, action: 'autopost', autopost_enabled: '1', autopost_per_category: '99' } });
+    expect(res.status()).toBe(200);
     expect(setting(info, 'autopost_per_category')).toBe('10');
     await saveAutopost(page, true, 2);
   });
