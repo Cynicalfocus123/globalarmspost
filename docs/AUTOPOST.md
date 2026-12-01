@@ -21,7 +21,7 @@ run: when, how many were added, the stories (links to the editor) and the proble
 | Log | `/opt/newsbot/logs/daily.log` | |
 
 How one run goes: `run-daily.sh` asks the site whether automatic posting is on (`import-articles.php --check`,
-"on 2" or "off"); if on, the bot runs `python -m newsbot run --per-category 2 --days 2` and writes
+"on 2" or "off"); if on, the bot runs `python -m newsbot run --per-category 2 --days 5` and writes
 `/opt/newsbot/out/site-articles.json` (headline, link, publisher, time, site categories with the main one first);
 then the importer (`--auto`) adds at most 2 new stories per main category, skips any already on the site, and saves
 the report the Settings page shows. One run at a time (lock file `backend/storage/autopost.lock`).
@@ -38,7 +38,7 @@ sites are respected, never worked around (owner, 2026-12-01).
 
 **It only adds.** Nothing on the site is deleted or rewritten: the stories already there (up to 19 Nov 2026 when
 this was set up) stay as they are; an existing story with the same headline is skipped (it may only get a missing
-picture or an extra category). The bot looks back 2 days, so it does not fill older gaps by itself.
+picture or an extra category). The bot looks back **5 days** (owner, 2026-12-01: every category gets at least 2 stories, any from the last 5 days), so it does not fill older gaps by itself.
 
 The importer fetches pages and pictures only from public internet addresses (never the server itself or its
 network), pinned to the checked address with every redirect checked again (`app/lib/remote.php`).
@@ -81,4 +81,4 @@ the Settings card, or `tail -n 100 /opt/newsbot/logs/daily.log` on the VPS.
 
 `php -d extension=pdo_sqlite -d extension=gd scripts/import-articles.php "D:/mstar companies/bot system/out/site-articles.json" [--dry-run]`
 (the same importer; also reads the older `out/articles.md`). Bot in website mode on the PC:
-`.venv\Scripts\python.exe -m newsbot run --per-category 2 --days 2`.
+`.venv\Scripts\python.exe -m newsbot run --per-category 2 --days 5`.

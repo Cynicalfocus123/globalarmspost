@@ -71,7 +71,7 @@ $tz = setting('timezone', 'UTC');
   <section class="a-card" id="autopost">
     <h2 class="a-h">Automatic posting</h2>
     <p class="a-small">Every day at 3:00 (Bangkok time) the news bot on the server finds the newest defense
-      articles and publishes them here, with the publisher's name in the credits line and a link to the original.
+      articles from the last 5 days, at least the number below for every category, and publishes them here, with the publisher's name in the credits line and a link to the original.
       Turn it off here to stop it; nothing else needs to change.</p>
     <label class="a-check"><input type="checkbox" name="autopost_enabled" value="1"<?= setting('autopost_enabled', '1') === '1' ? ' checked' : '' ?>> Post new stories automatically every day</label>
     <label class="a-lbl" for="ap-per">Stories per category each day</label>

@@ -35,7 +35,7 @@ echo "Starting in $(( WAIT / 60 )) min."
 sleep "$WAIT"
 
 cd "$BOT" || exit 1
-if ! sudo -u newsbot env PYTHONIOENCODING=utf-8 "$BOT/.venv/bin/python" -m newsbot run --per-category "$PER" --days 2 --quiet --site-json "$LIST"; then
+if ! sudo -u newsbot env PYTHONIOENCODING=utf-8 "$BOT/.venv/bin/python" -m newsbot run --per-category "$PER" --days 5 --quiet --site-json "$LIST"; then
     echo "The news bot failed. Nothing imported."
     exit 1
 fi
