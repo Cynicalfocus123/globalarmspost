@@ -8,6 +8,7 @@ declare(strict_types=1);
  *
  *   php app/cli/import-articles.php <site-articles.json | articles.md> [--auto] [--dry-run] [--featured] [--show]
  *   php app/cli/import-articles.php --check      prints "on 2" (exit 0) or "off" (exit 3): Admin -> Settings
+ *   php app/cli/import-articles.php --need land  prints how many more today (exit 0), or "full" (exit 3)
  *
  * The list: the newsbot's out/site-articles.json (`python -m newsbot run --per-category 2`: headline, link,
  * publisher, time and the site categories, main first) or its older out/articles.md (category = list heading).
@@ -64,6 +65,21 @@ if (in_array('--check', $args, true)) {
         exit(3);
     }
     echo 'on ' . autopost_per_category() . "\n";
+    exit(0);
+}
+$needAt = array_search('--need', $args, true);
+if ($needAt !== false) {
+    // The daily script asks this before searching a category: one that already has its stories today is skipped.
+    $slug = (string) ($args[$needAt + 1] ?? '');
+    $today = (new DateTimeImmutable('now', new DateTimeZone(LIST_TZ)))->format('Y-m-d');
+    $day = json_decode(setting('autopost_day'), true);
+    $have = is_array($day) && ($day['date'] ?? '') === $today ? (int) ($day['counts'][$slug] ?? 0) : 0;
+    $left = autopost_per_category() - $have;
+    if ($left <= 0) {
+        echo "full\n";
+        exit(3);
+    }
+    echo $left . "\n";
     exit(0);
 }
 $dry = in_array('--dry-run', $args, true);

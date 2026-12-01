@@ -45,6 +45,11 @@ cd "$BOT" || exit 1
 for CAT in $CATEGORIES; do
     LIST="$BOT/out/$CAT.json"
     echo "---- $CAT"
+    # Skip a category that already has its stories today (no search, no Google requests).
+    if ! sudo -u www-data "$PHP" "$IMPORT" --need "$CAT" >/dev/null; then
+        echo "$CAT already has its stories today."
+        continue
+    fi
     if sudo -u newsbot env PYTHONIOENCODING=utf-8 "$BOT/.venv/bin/python" -m newsbot run --per-category "$PER" --days 5 \
         --category "$CAT" --quiet --site-json "$LIST"; then
         sudo -u www-data "$PHP" "$IMPORT" "$LIST" --auto

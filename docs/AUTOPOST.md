@@ -38,6 +38,12 @@ feeds (Defense News, Breaking Defense, The War Zone, Defense One, Naval News, Sp
 `general: true` are left out). Category by category, the newest candidates are opened one at a time (at most 12)
 until the category has 2 + 1 spare; then the next category. About 10 minutes. Test: 30 of 30 (3 for every category).
 
+**Full categories are skipped:** before searching a category the script asks `import-articles.php --need <slug>`
+("full" when it already has its 2 today). Stories you post yourself in the admin are never limited or counted.
+**Category feeds:** feeds marked `for: [space]` in the bot's `config.yaml` give that category candidates directly,
+without Google (Space: Air & Space Forces Magazine, Breaking Defense Space, DefenseScoop; Middle East and Africa:
+The Defense Post, defenceWeb, Military Africa, Times of Israel).
+
 **Category by category, posted at once:** `run-daily.sh` searches one category (`newsbot run --category land`, about
 1–3 minutes) and the importer posts it right away, then the next category. **At most 2 per category per day**
 (every run of the day counts), and **never the same news twice**: a headline about the same event as a story of the
