@@ -32,6 +32,18 @@ requests" to a burst), reads at most 3 candidates per needed story with publishe
 what the site asks (Retry-After) or longer before asking again; the importer waits 2–6 s between publisher pages. A
 run takes about 20–30 minutes. Nothing here disguises the bot or gets past a block.
 
+**Simple website mode** (owner, 2026-12-01: "the goal is to find 2 articles for each category"; `newsbot/site_mode.py`):
+one Google News search per category (`site_searches` in the bot's `config.yaml`) plus the defense publishers' own
+feeds (Defense News, Breaking Defense, The War Zone, Defense One, Naval News, SpaceNews; general news feeds marked
+`general: true` are left out). Category by category, the newest candidates are opened one at a time (at most 12)
+until the category has 2 + 1 spare; then the next category. About 10 minutes. Test: 30 of 30 (3 for every category).
+
+**Category by category, posted at once:** `run-daily.sh` searches one category (`newsbot run --category land`, about
+1–3 minutes) and the importer posts it right away, then the next category. **At most 2 per category per day**
+(every run of the day counts), and **never the same news twice**: a headline about the same event as a story of the
+last 5 days (same key words), or the same photo as a recent story, is skipped and the spare is used.
+By hand, at once: `/opt/newsbot/run-daily.sh now` (log `/opt/newsbot/logs/daily.log`).
+
 The bot lists **spares** (about 4 candidates per category for 2 stories): a publisher that refuses the site's
 download (HTTP 403) or whose text cannot be read is skipped, and the next article of that category is used. Refusing
 sites are respected, never worked around (owner, 2026-12-01).

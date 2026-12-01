@@ -1,17 +1,22 @@
 #!/bin/bash
-# Automatic posting, once a day (owner, 2026-12-01): the news bot finds the newest defense articles, N per site
-# category, then the site's importer publishes them. Started by cron as root (scripts/autopost/globalarmspost-newsbot.cron);
-# the bot runs as the user "newsbot", the importer as www-data (the database's owner). Setup: docs/AUTOPOST.md.
+# Automatic posting, once a day (owner, 2026-12-01): for EACH site category the news bot finds the newest defense
+# articles and the site posts them right away, then the next category. Started by cron as root
+# (scripts/autopost/globalarmspost-newsbot.cron); the bot runs as the user "newsbot", the importer as www-data (the
+# database's owner). Setup: docs/AUTOPOST.md.
 #
 # Admin -> Settings -> Automatic posting turns it on or off and sets the number per category: the --check below
-# reads that, so nothing here needs changing.
+# reads that, so nothing here needs changing. The importer keeps it to that number per category per day, and never
+# posts the same news twice (same headline words or same picture as a story of the last days).
+#
+#   run-daily.sh          the nightly run (starts at a random minute in the next 25)
+#   run-daily.sh now      the same, right away (by hand)
 set -u
 BOT=/opt/newsbot
 SITE=/var/www/globalarmspost.com
 PHP=php8.5
 IMPORT="$SITE/backend/app/cli/import-articles.php"
-LIST="$BOT/out/site-articles.json"
 LOG="$BOT/logs/daily.log"
+CATEGORIES="land air naval space global-news business asia middle-east-africa europe us"
 
 mkdir -p "$BOT/logs"
 exec >>"$LOG" 2>&1
@@ -29,16 +34,22 @@ if [ "$rc" -ne 0 ]; then
 fi
 PER="${CHECK#on }"
 
-# Start at a different minute every night (03:00-03:25 Bangkok), not like clockwork on the dot.
-WAIT=$(( RANDOM % 1500 ))
-echo "Starting in $(( WAIT / 60 )) min."
-sleep "$WAIT"
-
-cd "$BOT" || exit 1
-if ! sudo -u newsbot env PYTHONIOENCODING=utf-8 "$BOT/.venv/bin/python" -m newsbot run --per-category "$PER" --days 5 --quiet --site-json "$LIST"; then
-    echo "The news bot failed. Nothing imported."
-    exit 1
+if [ "${1:-}" != "now" ]; then
+    # Start at a different minute every night (03:00-03:25 Bangkok), not like clockwork on the dot.
+    WAIT=$(( RANDOM % 1500 ))
+    echo "Starting in $(( WAIT / 60 )) min."
+    sleep "$WAIT"
 fi
 
-sudo -u www-data "$PHP" "$IMPORT" "$LIST" --auto
+cd "$BOT" || exit 1
+for CAT in $CATEGORIES; do
+    LIST="$BOT/out/$CAT.json"
+    echo "---- $CAT"
+    if sudo -u newsbot env PYTHONIOENCODING=utf-8 "$BOT/.venv/bin/python" -m newsbot run --per-category "$PER" --days 5 \
+        --category "$CAT" --quiet --site-json "$LIST"; then
+        sudo -u www-data "$PHP" "$IMPORT" "$LIST" --auto
+    else
+        echo "The news bot failed for $CAT; next category."
+    fi
+done
 echo "==== done $(date -u '+%Y-%m-%d %H:%M:%S') UTC"

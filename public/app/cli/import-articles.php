@@ -166,14 +166,59 @@ function fetch(string $url, bool $picture = false): array
     return [0, '', $url];
 }
 
-/** Download the main picture and store it with the site's own code (WebP + AVIF). Returns the media id or 0. */
-function store_picture(string $url, string $title, string $source, array &$problems): int
+/**
+ * The words that say what a headline is about (lower case, no small words). "U.S." = "us".
+ * @return array<string, true>
+ */
+function headline_words(string $title): array
+{
+    static $small = ['a', 'an', 'the', 'of', 'for', 'in', 'on', 'to', 'and', 'or', 'with', 'at', 'by', 'from', 'as', 'is', 'are',
+        'its', 'it', 'new', 'us', 'after', 'over', 'into', 'up', 'out', 'says', 'say', 'said', 'will', 'be', 'has', 'have', 'than',
+        'more', 'first', 'report', 'news', 'amid', 'about', 'how', 'why', 'what', 'who', 'not', 'no', 'this', 'that', 'his', 'her'];
+    $t = str_replace(['u.s.', 'u.k.'], ['us', 'uk'], mb_strtolower($title));
+    preg_match_all('~[\p{L}\p{N}]+(?:[-/][\p{L}\p{N}]+)*~u', $t, $m);
+    $out = [];
+    foreach ($m[0] as $w) {
+        if (!in_array($w, $small, true) && mb_strlen($w) > 1) {
+            $out[$w] = true;
+        }
+    }
+    return $out;
+}
+
+/**
+ * The same news event told by two sites (owner, 2026-12-01: "Sikorsky wins contract for 25 Coast Guard MH-60R/CG"
+ * and "New MH-60R/CG Coast Guard helicopter unveiled" were both posted): at least 3 of the shorter headline's words,
+ * and half of them, are in the other headline.
+ */
+function same_story(string $a, string $b): bool
+{
+    $x = headline_words($a);
+    $y = headline_words($b);
+    $shared = count(array_intersect_key($x, $y));
+    $small = min(count($x), count($y));
+    return $small > 0 && $shared >= 3 && $shared / $small >= 0.5;
+}
+
+/**
+ * Download the main picture and store it with the site's own code (WebP + AVIF). Returns the media id, 0 when it
+ * could not be loaded, or -1 when it is the same picture as a story posted in the last days ($seen: fingerprints).
+ * @param array<string, string> $seen picture fingerprint (sha1) => date
+ */
+function store_picture(string $url, string $title, string $source, array &$problems, ?array &$seen = null): int
 {
     polite_pause();
     [$st, $bytes] = fetch(html_entity_decode($url), true);
     if ($st !== 200 || !in_array(image_kind($bytes), ['jpeg', 'png', 'gif', 'webp'], true)) {
         $problems[] = "picture not loaded (HTTP $st, " . (image_kind($bytes) ?: 'not a picture') . "): $url";
         return 0;
+    }
+    $print = sha1($bytes);
+    if ($seen !== null) {
+        if (isset($seen[$print])) {
+            return -1;
+        }
+        $seen[$print] = gmdate('Y-m-d');
     }
     $tmp = tempnam(sys_get_temp_dir(), 'gapimg');
     file_put_contents($tmp, $bytes);
@@ -382,6 +427,16 @@ foreach (q_all('SELECT id, slug FROM categories') as $c) {
     $cats[(string) $c['slug']] = (int) $c['id'];
 }
 $quota = $auto ? autopost_per_category() : 0; // 0 = no limit (a list run by hand)
+// Today's count per category (owner, 2026-12-01: Naval got 3 in one day from two runs): the limit is per day.
+$today = (new DateTimeImmutable('now', new DateTimeZone(LIST_TZ)))->format('Y-m-d');
+$day = json_decode(setting('autopost_day'), true);
+$day = is_array($day) && ($day['date'] ?? '') === $today ? $day : ['date' => $today, 'counts' => [], 'added' => 0, 'stories' => [], 'problems' => [], 'problem_count' => 0, 'skipped' => 0];
+// Pictures of the last 7 days' automatic stories (the same photo = the same story from another site).
+$pictures = json_decode(setting('autopost_pictures'), true);
+$pictures = array_filter(is_array($pictures) ? $pictures : [], static fn ($d): bool => is_string($d) && $d >= gmdate('Y-m-d', time() - 7 * 86400));
+// Headlines of the last 5 days on the site: a new story about the same event is not posted again.
+$recentTitles = array_map(static fn (array $r): string => (string) $r['title'],
+    q_all('SELECT title FROM posts WHERE published_at >= ? ORDER BY published_at DESC', [gmdate('Y-m-d H:i:s', time() - 5 * 86400)]));
 echo gmdate('Y-m-d H:i') . ' UTC: ' . count($items) . ' articles in the list' . ($quota > 0 ? ", at most $quota new per category" : '') . ".\n"
     . ($dry ? "DRY RUN: nothing is saved.\n" : '') . "\n";
 
@@ -484,7 +539,7 @@ foreach ($items as $it) {
     $ready[] = compact('it', 'title', 'slug', 'published', 'modified', 'image', 'author', 'excerpt', 'blocks', 'extraIds');
     $perCat[$it['cat']] = ($perCat[$it['cat']] ?? 0) + 1;
 }
-$done = []; // new stories per main category in this run
+$done = $auto ? array_map('intval', (array) ($day['counts'] ?? [])) : []; // new stories per main category today
 
 // ---- 3. A paragraph that two different articles of this list both have is a site's sidebar or box, not the story.
 $seenIn = [];
@@ -505,6 +560,18 @@ foreach ($ready as $r) {
         $problems[] = "text not found (only $chars characters): {$it['url']}";
         continue;
     }
+    $twin = '';
+    foreach ($recentTitles as $rt) {
+        if (same_story($title, $rt)) {
+            $twin = $rt;
+            break;
+        }
+    }
+    if ($twin !== '') {
+        echo "  skip (same news as \"" . mb_substr($twin, 0, 70) . "\"): $title\n";
+        $skipped++;
+        continue;
+    }
     $source = $it['source'];
     $blocks[] = '<p>Originally published by ' . e($source) . ': <a href="' . e($it['url']) . '">' . e($title) . '</a></p>';
     if ($dry) {
@@ -515,10 +582,16 @@ foreach ($ready as $r) {
         }
         $made++;
         $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
+        $recentTitles[] = $title;
         continue;
     }
 
-    $mediaId = $image === '' ? 0 : store_picture($image, $title, $source, $problems);
+    $mediaId = $image === '' ? 0 : store_picture($image, $title, $source, $problems, $pictures);
+    if ($mediaId === -1) {
+        echo "  skip (same picture as a recent story): $title\n";
+        $skipped++;
+        continue;
+    }
     $authorId = 0;
     if ($author !== '') {
         $a = q_one('SELECT id FROM authors WHERE LOWER(name) = LOWER(?)', [$author]);
@@ -540,6 +613,7 @@ foreach ($ready as $r) {
     $added[] = ['id' => (int) $saved['id'], 'title' => $title, 'category' => $it['cat']];
     $made++;
     $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
+    $recentTitles[] = $title;
 }
 if (!$dry) {
     cache_clear();
@@ -550,9 +624,17 @@ if ($problems !== []) {
 }
 if ($auto && !$dry) {
     // The report Admin -> Settings shows under "Automatic posting".
+    $day['counts'] = $done;
+    $day['added'] = (int) $day['added'] + $made;
+    $day['skipped'] = (int) $day['skipped'] + $skipped;
+    $day['stories'] = array_slice(array_merge((array) $day['stories'], $added), -60);
+    $day['problems'] = array_slice(array_merge((array) $day['problems'], $problems), -10);
+    $day['problem_count'] = (int) $day['problem_count'] + count($problems);
+    setting_save('autopost_day', (string) json_encode($day, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    setting_save('autopost_pictures', (string) json_encode($pictures));
     setting_save('autopost_last', (string) json_encode([
-        'at' => now_utc(), 'listed' => count($items), 'added' => $made, 'skipped' => $skipped,
-        'stories' => array_slice($added, 0, 40), 'problems' => array_slice($problems, 0, 10), 'problem_count' => count($problems),
+        'at' => now_utc(), 'listed' => count($items), 'added' => $day['added'], 'skipped' => $day['skipped'],
+        'stories' => array_slice($day['stories'], 0, 60), 'problems' => $day['problems'], 'problem_count' => $day['problem_count'],
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     audit('autopost.run', "added $made, already here $skipped, problems " . count($problems));
 }
