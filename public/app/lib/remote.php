@@ -30,7 +30,7 @@ function remote_public_ips(string $host): array
             }
         }
         if ($ips === []) {
-            $ips = array_values((array) @gethostbynamel($host));
+            $ips = @gethostbynamel($host) ?: [];
         }
     }
     if ($ips === []) {

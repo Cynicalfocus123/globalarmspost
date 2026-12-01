@@ -765,7 +765,7 @@ function page_save(array $in, int $id = 0): array
         if ($id > 0) {
             q('UPDATE pages SET title = ?, slug = ?, body = ?, updated_at = ? WHERE id = ?', [$title, $slug, $body, $now, $id]);
             // Menu links follow a new address.
-            if ($old !== null && (string) $old['slug'] !== $slug) {
+            if ((string) ($old['slug'] ?? '') !== $slug) {
                 q("UPDATE menu_items SET target = ? WHERE type = 'page' AND target = ?", [$slug, (string) $old['slug']]);
             }
             return $id;

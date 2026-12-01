@@ -211,7 +211,7 @@ function jsonld_articles(DOMXPath $xp): array
 function meta(DOMXPath $xp, string $key): string
 {
     foreach (["//meta[@property='$key']", "//meta[@name='$key']", "//meta[@itemprop='$key']"] as $q) {
-        $n = $xp->query($q)?->item(0);
+        $n = ($xp->query($q) ?: null)?->item(0);
         if ($n instanceof DOMElement && trim($n->getAttribute('content')) !== '') {
             return trim($n->getAttribute('content'));
         }
@@ -226,7 +226,7 @@ function body_blocks(DOMXPath $xp): array
     $skip = 'ancestor::nav or ancestor::aside or ancestor::footer or ancestor::header or ancestor::form or ancestor::figure or ancestor::figcaption'
         . ' or ancestor::*[contains(@class,"related") or contains(@class,"newsletter") or contains(@class,"share") or contains(@class,"comment") or contains(@class,"promo") or contains(@class,"caption") or contains(@class,"author-bio")]';
     $candidates = iterator_to_array($xp->query('//article | //*[@itemprop="articleBody"] | //main | //*[contains(@class,"article-body") or contains(@class,"entry-content") or contains(@class,"story-body") or contains(@class,"post-content") or contains(@class,"article__body") or contains(@class,"content-body") or contains(@class,"single_content") or contains(@class,"single-content") or contains(@class,"article-content") or contains(@class,"story-content") or contains(@class,"article__content") or contains(@class,"post-body") or contains(@class,"news-content") or contains(@class,"td-post-content")]') ?: []);
-    $candidates[] = $xp->query('//body')?->item(0);
+    $candidates[] = ($xp->query('//body') ?: null)?->item(0);
     $scored = [];
     foreach ($candidates as $c) {
         if (!$c instanceof DOMElement) {
