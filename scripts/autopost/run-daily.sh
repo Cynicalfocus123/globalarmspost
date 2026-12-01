@@ -29,6 +29,11 @@ if [ "$rc" -ne 0 ]; then
 fi
 PER="${CHECK#on }"
 
+# Start at a different minute every night (03:00-03:25 Bangkok), not like clockwork on the dot.
+WAIT=$(( RANDOM % 1500 ))
+echo "Starting in $(( WAIT / 60 )) min."
+sleep "$WAIT"
+
 cd "$BOT" || exit 1
 if ! sudo -u newsbot env PYTHONIOENCODING=utf-8 "$BOT/.venv/bin/python" -m newsbot run --per-category "$PER" --days 2 --quiet --site-json "$LIST"; then
     echo "The news bot failed. Nothing imported."

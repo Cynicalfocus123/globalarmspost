@@ -26,6 +26,12 @@ How one run goes: `run-daily.sh` asks the site whether automatic posting is on (
 then the importer (`--auto`) adds at most 2 new stories per main category, skips any already on the site, and saves
 the report the Settings page shows. One run at a time (lock file `backend/storage/autopost.lock`).
 
+**Polite pace** (2026-12-01): the run starts at a random minute between 03:00 and 03:25; the bot waits a random
+2–6 s between requests to a site and 5–12 s between requests to Google News (which had answered 429 "too many
+requests" to a burst), reads at most 3 candidates per needed story with publisher feeds first, and after a 429 waits
+what the site asks (Retry-After) or longer before asking again; the importer waits 2–6 s between publisher pages. A
+run takes about 20–30 minutes. Nothing here disguises the bot or gets past a block.
+
 The bot lists **spares** (about 4 candidates per category for 2 stories): a publisher that refuses the site's
 download (HTTP 403) or whose text cannot be read is skipped, and the next article of that category is used. Refusing
 sites are respected, never worked around (owner, 2026-12-01).

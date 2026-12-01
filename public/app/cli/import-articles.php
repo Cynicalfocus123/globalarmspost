@@ -93,6 +93,19 @@ if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
     exit(1);
 }
 
+/**
+ * A polite pause between requests to other sites (2026-12-01): a random 2-6 s, like a person opening one article
+ * after another, so no publisher sees a burst. The first request of a run does not wait.
+ */
+function polite_pause(): void
+{
+    static $first = true;
+    if (!$first) {
+        usleep(random_int(2000, 6000) * 1000);
+    }
+    $first = false;
+}
+
 /** Stories per category for the daily job (Admin -> Settings), 1-10. */
 function autopost_per_category(): int
 {
@@ -156,6 +169,7 @@ function fetch(string $url, bool $picture = false): array
 /** Download the main picture and store it with the site's own code (WebP + AVIF). Returns the media id or 0. */
 function store_picture(string $url, string $title, string $source, array &$problems): int
 {
+    polite_pause();
     [$st, $bytes] = fetch(html_entity_decode($url), true);
     if ($st !== 200 || !in_array(image_kind($bytes), ['jpeg', 'png', 'gif', 'webp'], true)) {
         $problems[] = "picture not loaded (HTTP $st, " . (image_kind($bytes) ?: 'not a picture') . "): $url";
@@ -382,6 +396,7 @@ foreach ($items as $it) {
     if ($quota > 0 && ($perCat[$it['cat']] ?? 0) >= $quota * 2) {
         continue; // enough candidates for this category (its stories + one spare each)
     }
+    polite_pause();
     [$st, $html, $final] = fetch($it['url']);
     $doc = new DOMDocument();
     if ($st !== 200 || $html === '' || !@$doc->loadHTML('<?xml encoding="utf-8"?>' . $html, LIBXML_NOERROR | LIBXML_NOWARNING)) {
