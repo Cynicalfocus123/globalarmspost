@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   php app/cli/import-articles.php --need land  prints how many more today (exit 0), or "full" (exit 3)
  *   php app/cli/import-articles.php --need breaking   the same for the day's Breaking news stories
  *
- * --breaking (with --auto; owner, 2026-12-03; scripts/autopost/run-breaking.sh, 07:00 Pacific): the bot's breaking
+ * --breaking (with --auto; owner, 2026-12-03; scripts/autopost/run-breaking.sh, run by run-daily.sh at 07:00 Pacific): the bot's breaking
  * news list. At most BREAKING_PER_DAY new stories a day in all (any category), each ticked "Breaking news" (the
  * homepage's top section). They are counted apart: the 2 stories per category of the daily run stay as they are.
  *
@@ -62,6 +62,9 @@ const HEADING_MAP = [
 const LIST_TZ = 'Asia/Bangkok'; // the newsbot's articles.md writes its times in +07
 const PAGE_MAX = 8 * 1048576;
 const BREAKING_PER_DAY = 4; // Breaking news stories a day (owner, 2026-12-03)
+// The posting day (owner, 2026-12-03: the run is at 07:00 Pacific): "N per category per day" counts by this date.
+// A count saved before (Bangkok date, no 'tz') is from the old schedule and starts over.
+const DAY_TZ = 'America/Los_Angeles';
 
 $args = array_slice($argv, 1);
 migrate();
@@ -77,9 +80,9 @@ $needAt = array_search('--need', $args, true);
 if ($needAt !== false) {
     // The daily script asks this before searching a category: one that already has its stories today is skipped.
     $slug = (string) ($args[$needAt + 1] ?? '');
-    $today = (new DateTimeImmutable('now', new DateTimeZone(LIST_TZ)))->format('Y-m-d');
+    $today = (new DateTimeImmutable('now', new DateTimeZone(DAY_TZ)))->format('Y-m-d');
     $day = json_decode(setting('autopost_day'), true);
-    $isToday = is_array($day) && ($day['date'] ?? '') === $today;
+    $isToday = is_array($day) && ($day['date'] ?? '') === $today && ($day['tz'] ?? '') === DAY_TZ;
     $have = $isToday ? (int) ($slug === 'breaking' ? ($day['breaking'] ?? 0) : ($day['counts'][$slug] ?? 0)) : 0;
     $left = ($slug === 'breaking' ? BREAKING_PER_DAY : autopost_per_category()) - $have;
     if ($left <= 0) {
@@ -453,9 +456,10 @@ foreach (q_all('SELECT id, slug FROM categories') as $c) {
 }
 $quota = $auto ? autopost_per_category() : 0; // 0 = no limit (a list run by hand)
 // Today's count per category (owner, 2026-12-01: Naval got 3 in one day from two runs): the limit is per day.
-$today = (new DateTimeImmutable('now', new DateTimeZone(LIST_TZ)))->format('Y-m-d');
+$today = (new DateTimeImmutable('now', new DateTimeZone(DAY_TZ)))->format('Y-m-d');
 $day = json_decode(setting('autopost_day'), true);
-$day = is_array($day) && ($day['date'] ?? '') === $today ? $day : ['date' => $today, 'counts' => [], 'added' => 0, 'stories' => [], 'problems' => [], 'problem_count' => 0, 'skipped' => 0];
+$day = is_array($day) && ($day['date'] ?? '') === $today && ($day['tz'] ?? '') === DAY_TZ ? $day
+    : ['date' => $today, 'tz' => DAY_TZ, 'counts' => [], 'added' => 0, 'stories' => [], 'problems' => [], 'problem_count' => 0, 'skipped' => 0];
 $breakingDone = (int) ($day['breaking'] ?? 0); // Breaking news stories posted today (counted apart from the categories)
 // Pictures of the last 7 days' automatic stories (the same photo = the same story from another site).
 $pictures = json_decode(setting('autopost_pictures'), true);
@@ -475,8 +479,8 @@ foreach ($items as $it) {
         $problems[] = "no category for '{$it['title']}' ({$it['cat']})";
         continue;
     }
-    if ($breaking ? count($ready) >= BREAKING_PER_DAY * 2 : $quota > 0 && ($perCat[$it['cat']] ?? 0) >= $quota * 2) {
-        continue; // enough candidates for this category, or for today's Breaking news (its stories + one spare each)
+    if ($breaking ? count($ready) >= BREAKING_PER_DAY * 3 : $quota > 0 && ($perCat[$it['cat']] ?? 0) >= $quota * 2) {
+        continue; // enough candidates for this category (its stories + a spare each), or for today's Breaking news
     }
     polite_pause();
     [$st, $html, $final] = fetch($it['url']);

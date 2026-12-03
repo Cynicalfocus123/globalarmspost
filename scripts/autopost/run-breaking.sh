@@ -1,15 +1,14 @@
 #!/bin/bash
 # Breaking news, once a day at 07:00 Pacific time (owner, 2026-12-03): the news bot finds the day's top defense /
 # geopolitics stories and the site posts 4 of them with "Breaking news" ticked, so they show in the homepage's
-# Breaking news section. Any category (the bot's sorter picks the main one). The daily run of 2 stories per category
-# (run-daily.sh, 03:00 Bangkok) is not changed: these 4 are counted apart from it.
+# Breaking news section. Any category (the bot's sorter picks the main one). These 4 are counted apart from the
+# 2 stories per category.
 #
-# Cron (scripts/autopost/globalarmspost-newsbot.cron) starts this at 14:00 and 15:00 UTC; only the one that is 07:00
-# in Los Angeles goes on (15:00 UTC in winter, PST; 14:00 UTC in summer, PDT), so the time stays 07:00 Pacific all year.
-# Admin -> Settings -> Automatic posting turns it on or off with the daily run.
+# run-daily.sh (cron, 07:00 Pacific) starts it with "now" before the categories. Admin -> Settings -> Automatic
+# posting turns it on or off with the daily run.
 #
-#   run-breaking.sh          the 07:00 Pacific run (starts at a random minute in the next 25)
-#   run-breaking.sh now      the same, right away (by hand)
+#   run-breaking.sh now      right away (by hand, or from run-daily.sh)
+#   run-breaking.sh          only at 07:00 in Los Angeles, after a random wait of up to 25 min
 set -u
 BOT=/opt/newsbot
 SITE=/var/www/globalarmspost.com
@@ -43,7 +42,7 @@ if [ $? -ne 0 ]; then
 fi
 
 if [ "${1:-}" != "now" ]; then
-    WAIT=$(( RANDOM % 1500 )) # 07:00-07:25 Pacific, not on the dot
+    WAIT=$(( RANDOM % 1500 )) # not on the dot
     echo "Starting in $(( WAIT / 60 )) min."
     sleep "$WAIT"
 fi

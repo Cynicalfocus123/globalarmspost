@@ -1,12 +1,12 @@
 # Automatic posting (news bot on the VPS)
 
-Owner, 2026-12-01: every day at **03:00 Bangkok time** the news bot finds the newest defense articles, **2 per
+Owner, 2026-12-01: every day at **07:00 Pacific time** (owner, 2026-12-03; was 03:00 Bangkok) the news bot finds the newest defense articles, **2 per
 site category** (Land, Air, Naval, Space, Global news, Business, Asia, Middle East and Africa, Europe, U.S.), and
 the site publishes them at once (the publishers already gave permission): headline, published time, main picture
 (WebP + AVIF), the text cleaned to the site's own HTML, the publisher in the credits line and a link to the
 original at the end. No draft step.
 
-**Breaking news** (owner, 2026-12-03): every day at **07:00 Pacific time** (`run-breaking.sh`) the bot also finds
+**Breaking news** (owner, 2026-12-03): in the same run, first (`run-breaking.sh`), the bot also finds
 the day's top defense / geopolitics stories and the site posts **4** of them with **Breaking news** ticked, so they
 show in the homepage's Breaking news section (any category; the bot's sorter picks the main one). These 4 are counted
 apart: the 2 stories per category above are not changed.
@@ -21,8 +21,8 @@ run: when, how many were added, the stories (links to the editor) and the proble
 | News bot (Python) | `/opt/newsbot/` (user `newsbot`) | not in git: `D:\mstar companies\bot system` |
 | Importer | `/var/www/globalarmspost.com/backend/app/cli/import-articles.php` (runs as `www-data`) | `public/app/cli/import-articles.php` |
 | Daily script | `/opt/newsbot/run-daily.sh` | `scripts/autopost/run-daily.sh` |
-| Breaking news script | `/opt/newsbot/run-breaking.sh` (4 a day, 07:00 Pacific) | `scripts/autopost/run-breaking.sh` |
-| Timer | `/etc/cron.d/globalarmspost-newsbot` (20:00 UTC = 03:00 Bangkok; breaking news 14:00 + 15:00 UTC, the one that is 07:00 in Los Angeles) | `scripts/autopost/globalarmspost-newsbot.cron` |
+| Breaking news script | `/opt/newsbot/run-breaking.sh` (4 a day; started by `run-daily.sh` before the categories) | `scripts/autopost/run-breaking.sh` |
+| Timer | `/etc/cron.d/globalarmspost-newsbot` (14:00 + 15:00 UTC; `run-daily.sh` goes on only at the one that is 07:00 in Los Angeles: 15:00 UTC in winter, 14:00 UTC in summer) | `scripts/autopost/globalarmspost-newsbot.cron` |
 | Log rotation | `/etc/logrotate.d/newsbot` | `scripts/autopost/newsbot.logrotate` |
 | Log | `/opt/newsbot/logs/daily.log`, `/opt/newsbot/logs/breaking.log` | |
 
@@ -32,7 +32,7 @@ How one run goes: `run-daily.sh` asks the site whether automatic posting is on (
 then the importer (`--auto`) adds at most 2 new stories per main category, skips any already on the site, and saves
 the report the Settings page shows. One run at a time (lock file `backend/storage/autopost.lock`).
 
-**Polite pace** (2026-12-01): the run starts at a random minute between 03:00 and 03:25; the bot waits a random
+**Polite pace** (2026-12-01): the run starts at a random minute between 07:00 and 07:25 Pacific; the bot waits a random
 2–6 s between requests to a site and 5–12 s between requests to Google News (which had answered 429 "too many
 requests" to a burst), reads at most 3 candidates per needed story with publisher feeds first, and after a 429 waits
 what the site asks (Retry-After) or longer before asking again; the importer waits 2–6 s between publisher pages. A
@@ -67,7 +67,7 @@ picture or an extra category). The bot looks back **5 days** (owner, 2026-12-01:
 The importer fetches pages and pictures only from public internet addresses (never the server itself or its
 network), pinned to the checked address with every redirect checked again (`app/lib/remote.php`).
 
-**Breaking news run** (`run-breaking.sh`): `--check`, then `import-articles.php --need breaking` (how many of the
+**Breaking news run** (`run-breaking.sh now`, started by `run-daily.sh` after its random wait, before the categories): `--check`, then `import-articles.php --need breaking` (how many of the
 day's 4 are still to come, or "full"), a random wait of 0–25 min, `python -m newsbot run --per-category 4 --days 1
 --category breaking` (one Google News search `site_searches.breaking` + the publishers' feeds; any good defense story;
 lists the 4 + a spare), then `import-articles.php /opt/newsbot/out/breaking.json --auto --breaking`: at most 4 new
@@ -75,16 +75,20 @@ stories a day in all, Breaking news ticked, counted apart from the categories (`
 rules as the daily run: never the same news twice, refusing publishers skipped, polite pauses. By hand:
 `/opt/newsbot/run-breaking.sh now`.
 
-### Adding breaking news to a VPS that already runs the daily job (2026-12-03)
+**The day** for "N per category per day" and "4 breaking news a day" is the **Los Angeles date** (`DAY_TZ` in the
+importer; a count saved under the old Bangkok day starts over once).
+
+### Moving the VPS to 07:00 Pacific + breaking news (2026-12-03)
 
 1. Upload the new site code (`live/backend/app/` → `/var/www/globalarmspost.com/backend/app/`, the usual way).
 2. Upload the bot's changed files from `D:\mstar companies\bot system` to `/opt/newsbot/`: `newsbot/site_mode.py`,
    `newsbot/cli.py`, `config.yaml`.
-3. Copy `scripts/autopost/run-breaking.sh` to `/opt/newsbot/run-breaking.sh` and `globalarmspost-newsbot.cron` to
-   `/etc/cron.d/globalarmspost-newsbot`; then
-   `chown root:root /opt/newsbot/run-breaking.sh && chmod 755 /opt/newsbot/run-breaking.sh && chmod 644 /etc/cron.d/globalarmspost-newsbot`.
-4. First run by hand: `/opt/newsbot/run-breaking.sh now`, then `tail -n 40 /opt/newsbot/logs/breaking.log` and look at
-   the homepage's Breaking news section.
+3. Copy `scripts/autopost/run-daily.sh` and `run-breaking.sh` to `/opt/newsbot/`, and `globalarmspost-newsbot.cron` to
+   `/etc/cron.d/globalarmspost-newsbot` (it replaces the 20:00 UTC line); then
+   `chown root:root /opt/newsbot/run-daily.sh /opt/newsbot/run-breaking.sh && chmod 755 /opt/newsbot/run-daily.sh /opt/newsbot/run-breaking.sh && chmod 644 /etc/cron.d/globalarmspost-newsbot`.
+4. Check (no posting): `TZ=America/Los_Angeles date` shows the Pacific time; the next run is at 07:00 of it.
+   To try the breaking news part at once: `/opt/newsbot/run-breaking.sh now`, then
+   `tail -n 40 /opt/newsbot/logs/breaking.log` and look at the homepage's Breaking news section.
 
 ## Setup on the VPS (once)
 
@@ -108,7 +112,7 @@ with a screenshot after each. Nothing of agemaglobal.com or mstardefense is touc
    `/etc/logrotate.d/newsbot`; then
    `chmod 755 /opt/newsbot/run-daily.sh && chmod 644 /etc/cron.d/globalarmspost-newsbot && chown -R newsbot:newsbot /opt/newsbot && mkdir -p /opt/newsbot/logs`.
    The script itself stays root-owned: `chown root:root /opt/newsbot/run-daily.sh` (cron runs it as root).
-8. **Clock:** `timedatectl` must say `Time zone: Etc/UTC` (the timer's 20:00 is UTC). Otherwise change the hour in
+8. **Clock:** `timedatectl` must say `Time zone: Etc/UTC` (the timer's 14:00 and 15:00 are UTC). Otherwise change the hour in
    the cron file.
 9. **First run by hand:** `/opt/newsbot/run-daily.sh`, then `tail -n 60 /opt/newsbot/logs/daily.log`, and look
    at Admin → Settings → Automatic posting and the homepage.

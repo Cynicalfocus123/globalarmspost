@@ -53,7 +53,7 @@ async function saveAutopost(page: import('@playwright/test').Page, on: boolean, 
 }
 
 test('Admin -> Settings turns automatic posting on and off; the importer reads it', async ({ page }, info) => {
-  test.setTimeout(90_000);
+  test.setTimeout(300_000); // the autopost tests of all 9 projects take turns (inLine), so most of this is waiting
   await login(page, users.admin);
   await inLine(info, 'autopost', async () => {
     await saveAutopost(page, false, 3);
@@ -89,10 +89,12 @@ test('Admin -> Settings turns automatic posting on and off; the importer reads i
 });
 
 test('the daily import never fetches a page on this machine, and its report shows in Settings', async ({ page }, info) => {
-  test.setTimeout(90_000);
+  test.setTimeout(300_000); // the autopost tests of all 9 projects take turns (inLine), so most of this is waiting
   await login(page, users.admin);
   await inLine(info, 'autopost', async () => {
     await saveAutopost(page, true, 2);
+    // The report adds up over the day (2026-12-01), and every project runs this test: start from a fresh day.
+    sql(info, "DELETE FROM settings WHERE name = 'autopost_day'");
     const title = `Local address story ${info.project.name} ${Date.now().toString(36)}`;
     const port = new URL(info.project.use.baseURL as string).port;
     const run = importer(info, [list(info, `http://127.0.0.1:${port}/`, title), '--auto']);
@@ -112,16 +114,17 @@ test('the daily import never fetches a page on this machine, and its report show
   });
 });
 
-test('breaking news (07:00 Pacific) has its own 4 a day, apart from the 2 per category', async ({ page }, info) => {
-  // Owner, 2026-12-03: scripts/autopost/run-breaking.sh asks --need breaking, then imports with --auto --breaking
-  // (each story ticked "Breaking news"). Its count never uses up a category's own stories of the day.
-  test.setTimeout(90_000);
+test('breaking news has its own 4 a day, apart from the 2 per category; the day is the Pacific date', async ({ page }, info) => {
+  // Owner, 2026-12-03: the daily run (07:00 Pacific) starts scripts/autopost/run-breaking.sh, which asks --need breaking,
+  // then imports with --auto --breaking (each story ticked "Breaking news"). Its count never uses up a category's own
+  // stories of the day. The day is the Los Angeles date; a count saved under the old Bangkok day starts over.
+  test.setTimeout(300_000); // the autopost tests of all 9 projects take turns (inLine), so most of this is waiting
   await login(page, users.admin);
   await inLine(info, 'autopost', async () => {
     await saveAutopost(page, true, 2);
     const before = setting(info, 'autopost_day') ?? '';
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
-    const day = (breaking: number) => JSON.stringify({ date: today, counts: { land: 2 }, breaking, added: 2 + breaking,
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+    const day = (breaking: number, tz = 'America/Los_Angeles') => JSON.stringify({ date: today, tz, counts: { land: 2 }, breaking, added: 2 + breaking,
       stories: [], problems: [], problem_count: 0, skipped: 0 });
     try {
       sql(info, "DELETE FROM settings WHERE name = 'autopost_day'");
@@ -131,6 +134,10 @@ test('breaking news (07:00 Pacific) has its own 4 a day, apart from the 2 per ca
       expect(importer(info, ['--need', 'breaking'])).toEqual({ code: 3, out: 'full\n' });
       expect(importer(info, ['--need', 'land'])).toEqual({ code: 3, out: 'full\n' });
       expect(importer(info, ['--need', 'air'])).toEqual({ code: 0, out: '2\n' }); // breaking news took none of Air's
+
+      sql(info, "UPDATE settings SET value = ? WHERE name = 'autopost_day'", day(4, '')); // saved before (Bangkok day)
+      expect(importer(info, ['--need', 'land'])).toEqual({ code: 0, out: '2\n' });
+      expect(importer(info, ['--need', 'breaking'])).toEqual({ code: 0, out: '4\n' });
 
       sql(info, "UPDATE settings SET value = ? WHERE name = 'autopost_day'", day(1));
       expect(importer(info, ['--need', 'breaking'])).toEqual({ code: 0, out: '3\n' });
@@ -142,7 +149,7 @@ test('breaking news (07:00 Pacific) has its own 4 a day, apart from the 2 per ca
       expect(run.out).toContain('Added: 0.');
       expect(Number(sql(info, 'SELECT COUNT(*) AS n FROM posts WHERE title = ?', title)[0].n)).toBe(0);
       const saved = JSON.parse(setting(info, 'autopost_day'));
-      expect(saved).toMatchObject({ date: today, breaking: 1, counts: { land: 2 } });
+      expect(saved).toMatchObject({ date: today, tz: 'America/Los_Angeles', breaking: 1, counts: { land: 2 } });
     } finally {
       sql(info, "DELETE FROM settings WHERE name = 'autopost_day'");
       if (before !== '') sql(info, "INSERT INTO settings (name, value) VALUES ('autopost_day', ?)", before);

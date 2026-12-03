@@ -1,5 +1,6 @@
 #!/bin/bash
-# Automatic posting, once a day (owner, 2026-12-01): for EACH site category the news bot finds the newest defense
+# Automatic posting, once a day at 07:00 Pacific time (owner, 2026-12-03; was 03:00 Bangkok): first the day's 4
+# Breaking news stories (run-breaking.sh), then for EACH site category the news bot finds the newest defense
 # articles and the site posts them right away, then the next category. Started by cron as root
 # (scripts/autopost/globalarmspost-newsbot.cron); the bot runs as the user "newsbot", the importer as www-data (the
 # database's owner). Setup: docs/AUTOPOST.md.
@@ -8,9 +9,15 @@
 # reads that, so nothing here needs changing. The importer keeps it to that number per category per day, and never
 # posts the same news twice (same headline words or same picture as a story of the last days).
 #
-#   run-daily.sh          the nightly run (starts at a random minute in the next 25)
+# Cron starts it at 14:00 and 15:00 UTC; only the one that is 07:00 in Los Angeles goes on (15:00 UTC in winter, PST;
+# 14:00 UTC in summer, PDT), so it stays 07:00 Pacific all year.
+#
+#   run-daily.sh          the daily run (starts at a random minute in the next 25)
 #   run-daily.sh now      the same, right away (by hand)
 set -u
+if [ "${1:-}" != "now" ] && [ "$(TZ=America/Los_Angeles date +%H)" != "07" ]; then
+    exit 0 # the other of the two cron times (not 07:00 in Los Angeles today)
+fi
 BOT=/opt/newsbot
 SITE=/var/www/globalarmspost.com
 PHP=php8.5
@@ -35,11 +42,15 @@ fi
 PER="${CHECK#on }"
 
 if [ "${1:-}" != "now" ]; then
-    # Start at a different minute every night (03:00-03:25 Bangkok), not like clockwork on the dot.
+    # Start at a different minute every day (07:00-07:25 Pacific), not like clockwork on the dot.
     WAIT=$(( RANDOM % 1500 ))
     echo "Starting in $(( WAIT / 60 )) min."
     sleep "$WAIT"
 fi
+
+# Breaking news first (4 a day, "Breaking news" ticked; its own log, breaking.log), then the categories as before.
+"$BOT/run-breaking.sh" now
+echo "Breaking news run finished (log: $BOT/logs/breaking.log)."
 
 cd "$BOT" || exit 1
 for CAT in $CATEGORIES; do

@@ -1,9 +1,8 @@
 # Automatic posting for globalarmspost.com (docs/AUTOPOST.md). Copy to /etc/cron.d/globalarmspost-newsbot
-# (owner root, mode 644). 03:00 in Bangkok = 20:00 UTC the day before; the VPS clock is UTC (check: timedatectl).
+# (owner root, mode 644). 07:00 Pacific time (owner, 2026-12-03; was 03:00 Bangkok): both 14:00 and 15:00 UTC start
+# run-daily.sh, and it goes on only when it is 07 o'clock in Los Angeles (PDT in summer, PST in winter). It posts the
+# day's 4 Breaking news stories first (run-breaking.sh), then the stories per category. The VPS clock is UTC.
 # Turn it on or off in Admin -> Settings -> Automatic posting, not here.
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-0 20 * * * root /opt/newsbot/run-daily.sh
-# Breaking news (owner, 2026-12-03): 4 stories with "Breaking news" ticked at 07:00 Pacific. Both 14:00 and 15:00 UTC
-# start it; the script goes on only at 07:00 in Los Angeles (PDT in summer, PST in winter).
-0 14,15 * * * root /opt/newsbot/run-breaking.sh
+0 14,15 * * * root /opt/newsbot/run-daily.sh
