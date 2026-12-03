@@ -182,6 +182,15 @@ Every change must keep the code:
 
 ## Change log
 
+### 2026-12-03 — Breaking news posted automatically, 4 a day at 07:00 Pacific (task B25)
+
+The owner: the bots work well; also find **4 breaking defense / geopolitics stories** a day and post them with **Breaking news** ticked so they show in the homepage's Breaking news section, around **07:00 Pacific time**. "Do not change anything else": the 2 stories per category stay exactly as they are.
+- **`scripts/autopost/run-breaking.sh`** (new; on the VPS `/opt/newsbot/run-breaking.sh`, log `/opt/newsbot/logs/breaking.log`): asks `--check` (Automatic posting on/off in Admin → Settings, the same switch) and `--need breaking`, waits a random 0–25 min, runs `newsbot run --per-category 4 --days 1 --category breaking`, then `import-articles.php <list> --auto --breaking`. `run-breaking.sh now` = by hand.
+- **Cron** (`globalarmspost-newsbot.cron`, one line added): `0 14,15 * * *`; the script goes on only when it is 07 o'clock in Los Angeles (15:00 UTC in winter, PST; 14:00 UTC in summer, PDT), so it stays 07:00 Pacific all year. The 20:00 UTC (03:00 Bangkok) line is unchanged.
+- **Importer** (`app/cli/import-articles.php`): `--breaking` (with `--auto`) ticks Breaking news (`posts.featured`) on each story it adds, at most `BREAKING_PER_DAY` = 4 a day in all, any category, counted in `autopost_day.breaking`, **apart from** the per-category counts (a breaking story never uses up a category's 2). `--need breaking` prints how many are still to come today, or "full". Same checks as the daily run: never the same news twice (headline words, same photo), public addresses only, polite pauses.
+- **News bot** (`D:\mstar companies\bot system`, not in git; to upload to `/opt/newsbot` with the script): `--category breaking`: `site_searches.breaking` in `config.yaml` (Google News, last day: "breaking news military OR defense OR war OR missile strike OR geopolitics OR NATO OR Pentagon") plus every defense publisher's own feed; any good defense story counts (up to 16 read), its main category is the one the keyword sorter gives (Global news when none). Stories the daily run already took are never listed again (the bot's history).
+- **Tests:** `autopost.spec.ts` "breaking news (07:00 Pacific) has its own 4 a day …": `--need breaking` 4 → full after 4, a category's count untouched by it, `--auto --breaking` reports "3 more today" and keeps the counts apart.
+
 ### 2026-12-01 — Automatic posting every day on the VPS (task B25)
 
 The owner: the site must get new articles every day on its own: the news bot runs at about 3 a.m., finds the newest defense articles for **each category, 2 per category**, and they are published straight away with the right headline, the site's own look and the picture. **No draft week** (the publishers already approved). The bot can be turned **on and off in the admin**. **Nothing on the site is deleted**: the stories already there (up to 19 Nov) stay; the bot only adds new ones.

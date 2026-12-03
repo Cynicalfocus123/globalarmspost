@@ -6,9 +6,14 @@ declare(strict_types=1);
  * publishers already gave permission (owner, 2026-11-16), so they are published at once, with the publisher in the
  * credits line and a link to the original at the end of the text.
  *
- *   php app/cli/import-articles.php <site-articles.json | articles.md> [--auto] [--dry-run] [--featured] [--show]
+ *   php app/cli/import-articles.php <site-articles.json | articles.md> [--auto] [--breaking] [--dry-run] [--featured] [--show]
  *   php app/cli/import-articles.php --check      prints "on 2" (exit 0) or "off" (exit 3): Admin -> Settings
  *   php app/cli/import-articles.php --need land  prints how many more today (exit 0), or "full" (exit 3)
+ *   php app/cli/import-articles.php --need breaking   the same for the day's Breaking news stories
+ *
+ * --breaking (with --auto; owner, 2026-12-03; scripts/autopost/run-breaking.sh, 07:00 Pacific): the bot's breaking
+ * news list. At most BREAKING_PER_DAY new stories a day in all (any category), each ticked "Breaking news" (the
+ * homepage's top section). They are counted apart: the 2 stories per category of the daily run stay as they are.
  *
  * The list: the newsbot's out/site-articles.json (`python -m newsbot run --per-category 2`: headline, link,
  * publisher, time and the site categories, main first) or its older out/articles.md (category = list heading).
@@ -56,6 +61,7 @@ const HEADING_MAP = [
 ];
 const LIST_TZ = 'Asia/Bangkok'; // the newsbot's articles.md writes its times in +07
 const PAGE_MAX = 8 * 1048576;
+const BREAKING_PER_DAY = 4; // Breaking news stories a day (owner, 2026-12-03)
 
 $args = array_slice($argv, 1);
 migrate();
@@ -73,8 +79,9 @@ if ($needAt !== false) {
     $slug = (string) ($args[$needAt + 1] ?? '');
     $today = (new DateTimeImmutable('now', new DateTimeZone(LIST_TZ)))->format('Y-m-d');
     $day = json_decode(setting('autopost_day'), true);
-    $have = is_array($day) && ($day['date'] ?? '') === $today ? (int) ($day['counts'][$slug] ?? 0) : 0;
-    $left = autopost_per_category() - $have;
+    $isToday = is_array($day) && ($day['date'] ?? '') === $today;
+    $have = $isToday ? (int) ($slug === 'breaking' ? ($day['breaking'] ?? 0) : ($day['counts'][$slug] ?? 0)) : 0;
+    $left = ($slug === 'breaking' ? BREAKING_PER_DAY : autopost_per_category()) - $have;
     if ($left <= 0) {
         echo "full\n";
         exit(3);
@@ -85,9 +92,11 @@ if ($needAt !== false) {
 $dry = in_array('--dry-run', $args, true);
 $auto = in_array('--auto', $args, true);
 $featured = in_array('--featured', $args, true); // tick "Breaking news" on every article of the list
+$breaking = $auto && in_array('--breaking', $args, true); // the day's Breaking news run: featured, BREAKING_PER_DAY in all
+$featured = $featured || $breaking;
 $listFile = (string) (array_values(array_filter($args, static fn (string $a): bool => !str_starts_with($a, '--')))[0] ?? '');
 if ($listFile === '' || !is_file($listFile)) {
-    fwrite(STDERR, "Usage: php app/cli/import-articles.php <site-articles.json | articles.md> [--auto] [--dry-run] [--featured] [--show]\n"
+    fwrite(STDERR, "Usage: php app/cli/import-articles.php <site-articles.json | articles.md> [--auto] [--breaking] [--dry-run] [--featured] [--show]\n"
         . "       php app/cli/import-articles.php --check\n");
     exit(2);
 }
@@ -447,13 +456,15 @@ $quota = $auto ? autopost_per_category() : 0; // 0 = no limit (a list run by han
 $today = (new DateTimeImmutable('now', new DateTimeZone(LIST_TZ)))->format('Y-m-d');
 $day = json_decode(setting('autopost_day'), true);
 $day = is_array($day) && ($day['date'] ?? '') === $today ? $day : ['date' => $today, 'counts' => [], 'added' => 0, 'stories' => [], 'problems' => [], 'problem_count' => 0, 'skipped' => 0];
+$breakingDone = (int) ($day['breaking'] ?? 0); // Breaking news stories posted today (counted apart from the categories)
 // Pictures of the last 7 days' automatic stories (the same photo = the same story from another site).
 $pictures = json_decode(setting('autopost_pictures'), true);
 $pictures = array_filter(is_array($pictures) ? $pictures : [], static fn ($d): bool => is_string($d) && $d >= gmdate('Y-m-d', time() - 7 * 86400));
 // Headlines of the last 5 days on the site: a new story about the same event is not posted again.
 $recentTitles = array_map(static fn (array $r): string => (string) $r['title'],
     q_all('SELECT title FROM posts WHERE published_at >= ? ORDER BY published_at DESC', [gmdate('Y-m-d H:i:s', time() - 5 * 86400)]));
-echo gmdate('Y-m-d H:i') . ' UTC: ' . count($items) . ' articles in the list' . ($quota > 0 ? ", at most $quota new per category" : '') . ".\n"
+echo gmdate('Y-m-d H:i') . ' UTC: ' . count($items) . ' articles in the list'
+    . ($breaking ? ', breaking news: ' . max(0, BREAKING_PER_DAY - $breakingDone) . ' more today' : ($quota > 0 ? ", at most $quota new per category" : '')) . ".\n"
     . ($dry ? "DRY RUN: nothing is saved.\n" : '') . "\n";
 
 // ---- 2. Each article
@@ -464,8 +475,8 @@ foreach ($items as $it) {
         $problems[] = "no category for '{$it['title']}' ({$it['cat']})";
         continue;
     }
-    if ($quota > 0 && ($perCat[$it['cat']] ?? 0) >= $quota * 2) {
-        continue; // enough candidates for this category (its stories + one spare each)
+    if ($breaking ? count($ready) >= BREAKING_PER_DAY * 2 : $quota > 0 && ($perCat[$it['cat']] ?? 0) >= $quota * 2) {
+        continue; // enough candidates for this category, or for today's Breaking news (its stories + one spare each)
     }
     polite_pause();
     [$st, $html, $final] = fetch($it['url']);
@@ -568,8 +579,8 @@ foreach ($ready as $r) {
     ['it' => $it, 'title' => $title, 'slug' => $slug, 'published' => $published, 'modified' => $modified, 'image' => $image,
         'author' => $author, 'excerpt' => $excerpt, 'blocks' => $blocks, 'extraIds' => $extraIds] = $r;
     $blocks = array_values(array_filter($blocks, static fn (string $b): bool => count($seenIn[plain($b)] ?? []) < 2));
-    if ($quota > 0 && ($done[$it['cat']] ?? 0) >= $quota) {
-        continue; // a spare this category does not need
+    if ($breaking ? $breakingDone >= BREAKING_PER_DAY : $quota > 0 && ($done[$it['cat']] ?? 0) >= $quota) {
+        continue; // a spare this category (or today's Breaking news) does not need
     }
     $chars = mb_strlen(plain(implode(' ', $blocks)));
     if ($chars < 300) {
@@ -597,7 +608,11 @@ foreach ($ready as $r) {
             echo '      FIRST: ' . $cut($blocks[0]) . "\n      LAST:  " . $cut($blocks[max(0, count($blocks) - 2)]) . "\n";
         }
         $made++;
-        $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
+        if ($breaking) {
+            $breakingDone++;
+        } else {
+            $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
+        }
         $recentTitles[] = $title;
         continue;
     }
@@ -628,7 +643,11 @@ foreach ($ready as $r) {
     echo "  added #{$saved['id']} [{$it['cat']}] $title ($published" . ($mediaId > 0 ? ', picture' : ', NO picture') . ", $chars chars)\n";
     $added[] = ['id' => (int) $saved['id'], 'title' => $title, 'category' => $it['cat']];
     $made++;
-    $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
+    if ($breaking) {
+        $breakingDone++; // counted apart: the category's own 2 a day stay free
+    } else {
+        $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
+    }
     $recentTitles[] = $title;
 }
 if (!$dry) {
@@ -641,6 +660,7 @@ if ($problems !== []) {
 if ($auto && !$dry) {
     // The report Admin -> Settings shows under "Automatic posting".
     $day['counts'] = $done;
+    $day['breaking'] = $breakingDone;
     $day['added'] = (int) $day['added'] + $made;
     $day['skipped'] = (int) $day['skipped'] + $skipped;
     $day['stories'] = array_slice(array_merge((array) $day['stories'], $added), -60);

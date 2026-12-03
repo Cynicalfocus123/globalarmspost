@@ -111,3 +111,41 @@ test('the daily import never fetches a page on this machine, and its report show
     await expect(page.locator('.autopost-problems li')).toContainText(`127.0.0.1:${port}`);
   });
 });
+
+test('breaking news (07:00 Pacific) has its own 4 a day, apart from the 2 per category', async ({ page }, info) => {
+  // Owner, 2026-12-03: scripts/autopost/run-breaking.sh asks --need breaking, then imports with --auto --breaking
+  // (each story ticked "Breaking news"). Its count never uses up a category's own stories of the day.
+  test.setTimeout(90_000);
+  await login(page, users.admin);
+  await inLine(info, 'autopost', async () => {
+    await saveAutopost(page, true, 2);
+    const before = setting(info, 'autopost_day') ?? '';
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const day = (breaking: number) => JSON.stringify({ date: today, counts: { land: 2 }, breaking, added: 2 + breaking,
+      stories: [], problems: [], problem_count: 0, skipped: 0 });
+    try {
+      sql(info, "DELETE FROM settings WHERE name = 'autopost_day'");
+      expect(importer(info, ['--need', 'breaking'])).toEqual({ code: 0, out: '4\n' });
+
+      sql(info, "INSERT INTO settings (name, value) VALUES ('autopost_day', ?)", day(4));
+      expect(importer(info, ['--need', 'breaking'])).toEqual({ code: 3, out: 'full\n' });
+      expect(importer(info, ['--need', 'land'])).toEqual({ code: 3, out: 'full\n' });
+      expect(importer(info, ['--need', 'air'])).toEqual({ code: 0, out: '2\n' }); // breaking news took none of Air's
+
+      sql(info, "UPDATE settings SET value = ? WHERE name = 'autopost_day'", day(1));
+      expect(importer(info, ['--need', 'breaking'])).toEqual({ code: 0, out: '3\n' });
+      const title = `Breaking local story ${info.project.name} ${Date.now().toString(36)}`;
+      const port = new URL(info.project.use.baseURL as string).port;
+      const run = importer(info, [list(info, `http://127.0.0.1:${port}/`, title), '--auto', '--breaking']);
+      expect(run.code, run.out).toBe(0);
+      expect(run.out).toContain('breaking news: 3 more today');
+      expect(run.out).toContain('Added: 0.');
+      expect(Number(sql(info, 'SELECT COUNT(*) AS n FROM posts WHERE title = ?', title)[0].n)).toBe(0);
+      const saved = JSON.parse(setting(info, 'autopost_day'));
+      expect(saved).toMatchObject({ date: today, breaking: 1, counts: { land: 2 } });
+    } finally {
+      sql(info, "DELETE FROM settings WHERE name = 'autopost_day'");
+      if (before !== '') sql(info, "INSERT INTO settings (name, value) VALUES ('autopost_day', ?)", before);
+    }
+  });
+});
