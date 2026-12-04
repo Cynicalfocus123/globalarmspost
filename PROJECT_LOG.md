@@ -182,6 +182,14 @@ Every change must keep the code:
 
 ## Change log
 
+### 2026-12-04 — New tasks: Google News, Breaking news alone, Global News in the header, Trending by readers (B26, B27, F27, F28)
+
+Task list v43, nothing built yet (all **Not started**):
+- **B26 Google News.** The site is not in Google News. There has been no application since 2024: Google decides by itself, usually after months of steady **original** stories. Checked on the live site: every story's data names "Global Arms Post" as author (no person), there are no author pages (Defense News and The War Zone have them: `/author/{name}` with photo and bio), `/sitemap.xml` has no Google News part, and most stories are other publishers' articles (credits line "Source: …", canonical to this site), which Google News filters out as copies. To build: author pages + person bylines (`Person` in the NewsArticle JSON-LD), a Google News sitemap (last 48 hours), staff / editorial / corrections pages, imported stories marked as copies (noindex or the original as the main version: the owner chooses). Original writing is the owner's part.
+- **B27 Breaking news alone.** The editor and the bot (`import-articles.php --breaking`) can post a story with only Breaking news ticked, no category box. Open: the address and "More in" of a story without a category (today `/{category}/{slug}` needs one).
+- **F27** Header menu "Geopolitics" → "Global News".
+- **F28 Trending by readers.** The Trending row (`trending_tags()`, `app/lib/search.php`) now lists the tags used by the most stories of the last 14 days; it is to follow what readers click and read (views without cookies or bots, working with the page cache).
+
 ### 2026-12-03 — Daily run at 07:00 Pacific; breaking news posted automatically, 4 a day (task B25)
 
 The owner: the bots work well; also find **4 breaking defense / geopolitics stories** a day and post them with **Breaking news** ticked so they show in the homepage's Breaking news section, around **07:00 Pacific time**. "Do not change anything else": the 2 stories per category stay exactly as they are. Then: "make sure bot find 2 articles per category as usual but new time is 7am pst": the whole daily run moves to 07:00 Pacific.
