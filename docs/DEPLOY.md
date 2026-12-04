@@ -28,7 +28,7 @@ On Hostinger the two sit side by side, for example:
 
 ## The ZIPs (the easy way)
 
-`npm run zips` (in `git/`, after `npm run build:live`) writes two files to `Claude outputs/`:
+`npm run zips` (in `git/`, after `npm run build:live`) writes two files to `Claude outputs/Upload to server/` (the one upload folder, owner 2026-12-04: its older ZIPs are removed first, so it only holds the newest pair; the live site is on the VPS now, see `HOW TO UPLOAD.txt` there):
 
 - `globalarmspost-frontend-<commit>.zip`: unzip it **inside** `public_html` (code files, assets and `uploads/` with every picture).
 - `globalarmspost-backend-<commit>.zip`: unzip it **next to** `public_html` (it holds the folder `backend/`: the code and `storage/site.sqlite`, the database with every story, category, tag, author and the admin account made on the local site).

@@ -20,7 +20,9 @@ own entries, Unix "made by", forward slashes.
 
 The database is copied with SQLite's own backup, so the copy is whole even while the local site runs.
 Never in a ZIP: config.php, sign-in sessions, the page cache, backups, rate-limit files.
-Written to ../Claude outputs/ (an older ZIP of the same commit is replaced; nothing else is touched).
+Written to "../Claude outputs/Upload to server/", the one upload folder (owner, 2026-12-04: one folder, overwritten
+every time, no dated folders). Its older globalarmspost-*.zip files are removed first, so it only ever holds the
+newest pair; nothing else in Claude outputs is touched.
 """
 import os
 import re
@@ -32,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The main checkout, also when this runs from a Claude worktree (git/.claude/worktrees/...).
 MAIN = ROOT.split(os.sep + '.claude' + os.sep + 'worktrees' + os.sep)[0]
 LIVE = os.path.join(os.path.dirname(MAIN), 'live')
-OUT = os.path.join(os.path.dirname(MAIN), 'Claude outputs')
+OUT = os.path.join(os.path.dirname(MAIN), 'Claude outputs', 'Upload to server')
 TMP = 'D:/dev/tmp/gap-zips'
 NO_DB = '--no-database' in sys.argv[1:]
 PREFIX = '' if NO_DB else 'backend/'  # the no-database ZIP is extracted inside backend/ (see above)
@@ -92,6 +94,10 @@ def check(path, count):
 
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(TMP, exist_ok=True)
+# The upload folder holds only the newest ZIPs (owner, 2026-12-04): the older ones are removed.
+for old in os.listdir(OUT):
+    if old.startswith('globalarmspost-') and old.endswith('.zip'):
+        os.remove(os.path.join(OUT, old))
 
 # Frontend: everything in live/frontend (the code files and the pictures in uploads/).
 front = os.path.join(OUT, f'globalarmspost-frontend-{sha}.zip')

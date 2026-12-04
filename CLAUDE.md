@@ -5,7 +5,7 @@ News site for globalarmspost.com: a PHP frontend plus an admin backend. Repo: ht
 Full history, status and the wireframe notes are in `PROJECT_LOG.md`. Read it before starting work.
 
 ## Hard rules (same as PROJECT_LOG.md; keep both in sync)
-1. **Never delete anything.** Sync only adds or overwrites. List stale files so the owner can decide. Any deletion needs the owner's yes to that exact deletion first. Exception: old task list Excel files with a version in the name are removed (rule 7).
+1. **Never delete anything.** Sync only adds or overwrites. List stale files so the owner can decide. Any deletion needs the owner's yes to that exact deletion first. Exception: old task list Excel files with a version in the name are removed (rule 7). Exception (owner, 2026-12-04): `Claude outputs/Upload to server/` is the **one** upload folder (ZIPs, `HOW TO UPLOAD.txt`, the bot files); it is overwritten every time and `npm run zips` removes its older `globalarmspost-*.zip` first. No dated or versioned upload folders.
 2. **Two separate folders**, both updated on every change:
    - `git/`: source, pushed to GitHub.
    - `live/`: what goes to Hostinger, built from `git/public/` with proper addresses (rule 9), in two folders (owner, 2026-11-12): `live/frontend/` → **into** `public_html` (index.php, .htaccess, assets, uploads, icons), `live/backend/` → **next to** it (`app/` code + config.php, `storage/`). No asset in backend/, no code in frontend/. Never overwrite `backend/app/config.php`, `frontend/uploads/` or `backend/storage/`. Upload steps: `docs/DEPLOY.md`.
