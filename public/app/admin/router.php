@@ -751,8 +751,11 @@ function admin_settings(array $user): never
         setting_save('trending_tags_days', (string) max(1, min(365, (int) ($_POST['trending_tags_days'] ?? 14))));
         setting_save('cache_enabled', !empty($_POST['cache_enabled']) ? '1' : '0');
         setting_save('cache_ttl', (string) max(15, min(3600, (int) ($_POST['cache_ttl'] ?? 300))));
+        // Stories from other publishers in Google (task B26): index | noindex | original.
+        $imported = (string) ($_POST['imported_in_google'] ?? 'index');
+        setting_save('imported_in_google', in_array($imported, ['index', 'noindex', 'original'], true) ? $imported : 'index');
         cache_clear();
-        audit('settings.save', 'trending tags, page cache');
+        audit('settings.save', 'trending tags, page cache, other publishers in Google: ' . imported_in_google());
         flash('Settings saved. The page cache was cleared.');
         admin_redirect('/admin/settings');
     }

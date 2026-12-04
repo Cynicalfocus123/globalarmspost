@@ -1,5 +1,5 @@
 import { test, expect, type Page, type TestInfo } from './fixtures';
-import { sql, nowSql } from './admin-helpers';
+import { sql, nowSql, inLine, noSidewaysScroll } from './admin-helpers';
 
 // Step 5, task F12: SEO. Every public page has its title, description, canonical address, Open Graph and X card
 // tags; story pages add the NewsArticle JSON-LD; /sitemap.xml and /robots.txt; old WordPress addresses move with
@@ -13,7 +13,7 @@ const metaContent = (page: Page, attr: 'name' | 'property', key: string) => page
 /** A public sample story with a main photo, as the database has it. */
 function sampleStory(info: TestInfo) {
   return sql(info, `SELECT p.id, p.slug, p.title, p.excerpt, p.published_at, p.updated_at, c.slug AS cat, c.name AS cat_name,
-                           COALESCE(a.name, p.author_name) AS author, m.path, m.widths, m.width, m.height
+                           COALESCE(a.name, p.author_name) AS author, a.slug AS author_slug, m.path, m.widths, m.width, m.height
                       FROM posts p JOIN categories c ON c.id = p.category_id LEFT JOIN authors a ON a.id = p.author_id JOIN media m ON m.id = p.media_id
                      WHERE p.status = 'published' AND p.published_at <= ? AND p.slug LIKE 'sample-%' ORDER BY p.id LIMIT 1`, nowSql())[0];
 }
@@ -48,8 +48,11 @@ test('story page: title, description, canonical, Open Graph, X card and NewsArti
   expect(data).toMatchObject({
     '@context': 'https://schema.org', '@type': 'NewsArticle', headline: p.title, description: p.excerpt,
     datePublished: published, url, mainEntityOfPage: { '@id': url }, articleSection: p.cat_name, image: [image],
-    author: [{ '@type': 'Person', name: p.author }], publisher: { '@type': 'Organization' },
+    author: [{ '@type': 'Person', name: p.author, url: `${origin(info)}/author/${p.author_slug}` }], publisher: { '@type': 'Organization' },
   });
+  // The byline links to the author page (task B26).
+  await expect(page.locator('.byline-link')).toHaveAttribute('href', `/author/${p.author_slug}`);
+  await expect(page.locator('.byline-link')).toHaveText(p.author);
   expect(data.dateModified >= data.datePublished).toBe(true);
   // The logo in the JSON-LD is a real file.
   expect((await page.request.get(data.publisher.logo.url)).status()).toBe(200);
@@ -199,6 +202,118 @@ test('robots.txt keeps search engines out of /admin and names the sitemap', asyn
   expect(text).toContain('User-agent: *');
   expect(text).toMatch(/^Disallow: \/admin$/m);
   expect(text).toContain(`Sitemap: ${origin(info)}/sitemap.xml`);
+  expect(text).toContain(`Sitemap: ${origin(info)}/news-sitemap.xml`);
+});
+
+// Task B26 (owner, 2026-12-04): get into Google News. Author pages, the Google News sitemap, and the setting for
+// stories from other publishers.
+
+test('author page: picture, bio and stories from Admin -> Authors; the byline links here; ProfilePage JSON-LD; sitemap', async ({ page }, info) => {
+  test.setTimeout(240_000); // waits in line ('author-bio') behind the other projects: most of this is waiting
+  const a = sql(info, "SELECT id, name, slug FROM authors WHERE slug = 'priya-nair'")[0];
+  const bio = `Priya covers air power and space.\nBefore that: ten years at sea. (${info.project.name})`;
+  const stories = sql(info, "SELECT p.title FROM posts p WHERE p.author_id = ? AND p.status = 'published' AND p.published_at <= ? ORDER BY p.published_at DESC, p.id DESC", a.id, nowSql());
+  expect(stories.length).toBeGreaterThan(0);
+  await inLine(info, 'author-bio', async () => {
+    const old = sql(info, 'SELECT bio FROM authors WHERE id = ?', a.id)[0].bio;
+    sql(info, 'UPDATE authors SET bio = ? WHERE id = ?', bio, a.id);
+    try {
+      await page.goto(`/author/${a.slug}`);
+      await expect(page.locator('.author-name')).toHaveText(a.name);
+      await expect(page.locator('.author-bio')).toHaveText(bio.replace('\n', ' '));
+      await expect(page.locator('.author-bio br')).toHaveCount(1); // the line break of the bio is kept
+      await expect(page.locator('.author-count')).toContainText(`${stories.length} stor`);
+      const cards = page.locator('.author-page .rows > *');
+      await expect(cards).toHaveCount(Math.min(20, stories.length));
+      await expect(cards.first()).toContainText(stories[0].title);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin(info)}/author/${a.slug}`);
+      expect(await metaContent(page, 'name', 'description')).toBe(bio.replace('\n', ' '));
+      const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+      expect(ld).toMatchObject({ '@type': 'ProfilePage', mainEntity: { '@type': 'Person', name: a.name, url: `${origin(info)}/author/${a.slug}`, description: bio.replace('\n', ' ') } });
+      await noSidewaysScroll(page, 'author page');
+      // A story's byline opens this page.
+      await cards.first().locator('a').first().click();
+      await page.locator('.byline-link').click();
+      await expect(page).toHaveURL(new RegExp(`/author/${a.slug}$`));
+    } finally {
+      sql(info, 'UPDATE authors SET bio = ? WHERE id = ?', old ?? '', a.id);
+    }
+  });
+  // An address with no such author answers 404.
+  expect((await page.request.get('/author/no-such-author-here')).status()).toBe(404);
+  const map = await (await page.request.get('/sitemap.xml')).text();
+  expect(map).toContain(`<loc>${origin(info)}/author/${a.slug}</loc>`);
+});
+
+test('Google News sitemap: the public stories of the last 2 days with publication, date and headline; never drafts', async ({ page }, info) => {
+  await expect(async () => {
+    const now = nowSql();
+    const want = sql(info, `SELECT p.slug, p.title, p.published_at, c.slug AS cat FROM posts p JOIN categories c ON c.id = p.category_id
+                             WHERE p.status = 'published' AND p.published_at <= ? AND p.published_at >= ? AND p.slug LIKE 'sample-%'`, now, nowSql(-2 * 86400_000));
+    expect(want.length).toBeGreaterThan(3);
+    const res = await page.request.get('/news-sitemap.xml');
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('application/xml');
+    const xml = await res.text();
+    expect(xml).toContain('xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"');
+    const entries = new Map([...xml.matchAll(/<url><loc>([^<]+)<\/loc><news:news><news:publication><news:name>([^<]+)<\/news:name><news:language>en<\/news:language><\/news:publication><news:publication_date>([^<]+)<\/news:publication_date><news:title>([^<]*)<\/news:title><\/news:news><\/url>/g)]
+      .map((m) => [m[1], { name: m[2], date: m[3], title: m[4] }]));
+    for (const s of want) {
+      const e = entries.get(`${origin(info)}/${s.cat}/${s.slug}`);
+      expect(e, s.slug).toBeTruthy();
+      expect(e!.date).toBe(s.published_at.replace(' ', 'T') + 'Z');
+      expect(e!.title).toBe(s.title);
+    }
+    // Older stories, drafts and scheduled stories are never in it.
+    const old = sql(info, "SELECT slug FROM posts WHERE slug LIKE 'sample-%' AND published_at < ?", nowSql(-2 * 86400_000 - 3600_000));
+    expect(old.length).toBeGreaterThan(0);
+    for (const o of old) expect(xml).not.toContain(`/${o.slug}</loc>`);
+    for (const h of ['scheduled-sample-story-for-later', 'draft-sample-story']) expect(xml).not.toContain(h);
+  }).toPass({ timeout: 30_000 });
+});
+
+test('Settings: stories from other publishers can be kept out of Google or point to the original; own stories never change', async ({ page }, info) => {
+  test.setTimeout(240_000); // waits in line ('imported-google') behind the other projects: most of this is waiting
+  // An imported story (source_url set, as the importer saves it), published long ago so no list on the site shows it.
+  const slug = `imported-${info.project.name}-${Date.now().toString(36)}`;
+  const cat = sql(info, "SELECT id FROM categories WHERE slug = 'business'")[0].id;
+  const original = `https://publisher.example.test/news/${slug}`;
+  sql(info, `INSERT INTO posts (title, slug, excerpt, summary, body, credits, author_name, category_id, status, views, published_at, updated_at, created_at, source_url)
+             VALUES (?, ?, '', '', '<p>Text.</p>', 'Source: Test Wire', '', ?, 'published', 0, '2020-01-02 03:04:05', '2020-01-02 03:04:05', '2020-01-02 03:04:05', ?)`,
+    `Imported story ${slug}`, slug, cat, original);
+  const own = sampleStory(info);
+  const robots = async () => ((await page.locator('meta[name="robots"]').count()) ? await metaContent(page, 'name', 'robots') : '');
+  await inLine(info, 'imported-google', async () => {
+    // One statement (SQLite and MySQL both have REPLACE): never a moment with no row, never two rows.
+    const setMode = (v: string) => sql(info, "REPLACE INTO settings (name, value) VALUES ('imported_in_google', ?)", v);
+    try {
+      setMode('noindex');
+      await page.goto(`/business/${slug}`);
+      expect(await robots()).toBe('noindex, follow');
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin(info)}/business/${slug}`);
+      const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+      expect(ld.isBasedOn).toBe(original);
+      // The sitemap is cached; a request of another test may have stored it just before the change: then again.
+      await expect(async () => expect(await (await page.request.get('/sitemap.xml')).text()).not.toContain(slug)).toPass({ timeout: 30_000 });
+      await page.goto(`/${own.cat}/${own.slug}`);
+      expect(await robots(), 'own story still listed').toBe('');
+
+      setMode('original');
+      await page.goto(`/business/${slug}`);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', original);
+      expect(await metaContent(page, 'property', 'og:url')).toBe(`${origin(info)}/business/${slug}`);
+      expect(await robots()).toBe('');
+
+      setMode('index');
+      await page.goto(`/business/${slug}`);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${origin(info)}/business/${slug}`);
+      expect(await robots()).toBe('');
+      await expect(async () => expect(await (await page.request.get('/sitemap.xml')).text()).toContain(`/business/${slug}</loc>`)).toPass({ timeout: 30_000 });
+    } finally {
+      sql(info, "DELETE FROM settings WHERE name = 'imported_in_google'");
+      sql(info, "UPDATE posts SET status = 'trash' WHERE slug = ?", slug); // out of the way of other tests
+    }
+  });
 });
 
 test('old WordPress addresses move to the new ones with a 301', async ({ page }, info) => {

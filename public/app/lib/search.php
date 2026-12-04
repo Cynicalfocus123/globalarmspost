@@ -696,23 +696,32 @@ function search_suggest_limited(string $q): array
 }
 
 /**
- * Trending tags (task F11): the tags most used by recent public stories.
+ * Trending tags (task F11; owner 2026-12-04, task F28: what readers click and read the most): each tag's views of
+ * the last $days days (site time zone) = the reads of its public stories + the visits to its tag page (a Trending
+ * chip or a topic chip). Search engines and other programs are never counted (is_bot_request()). No views yet =
+ * no row.
  * @return list<array{name: string, slug: string, n: int}>
- */function trending_tags(int $limit = 8, int $days = 14): array
+ */
+function trending_tags(int $limit = 8, int $days = 14): array
 {
     if (setting('trending_tags', '1') !== '1') {
         return [];
     }
     $limit = max(1, min(20, $limit));
     $days = max(1, min(365, $days));
-    $since = gmdate('Y-m-d H:i:s', time() - $days * 86400);
-    $rows = q_all("SELECT t.name, t.slug, COUNT(*) AS n
-                     FROM post_tags pt
-                     JOIN tags t ON t.id = pt.tag_id
-                     JOIN posts p ON p.id = pt.post_id
-                    WHERE p.status = 'published' AND p.published_at <= ? AND p.published_at >= ?
+    $since = (new DateTimeImmutable('now', site_tz()))->modify('-' . ($days - 1) . ' days')->format('Y-m-d');
+    $rows = q_all("SELECT t.name, t.slug, SUM(x.views) AS n
+                     FROM (SELECT pt.tag_id, v.views
+                             FROM post_views_daily v
+                             JOIN posts p ON p.id = v.post_id
+                             JOIN post_tags pt ON pt.post_id = v.post_id
+                            WHERE v.day >= ? AND p.status = 'published' AND p.published_at <= ?
+                           UNION ALL
+                           SELECT tv.tag_id, tv.views FROM tag_views_daily tv WHERE tv.day >= ?) x
+                     JOIN tags t ON t.id = x.tag_id
                  GROUP BY t.id, t.name, t.slug
+                   HAVING SUM(x.views) > 0
                  ORDER BY n DESC, t.name ASC
-                    LIMIT " . $limit, [now_utc(), $since]);
+                    LIMIT " . $limit, [$since, now_utc(), $since]);
     return array_map(static fn (array $r): array => ['name' => (string) $r['name'], 'slug' => (string) $r['slug'], 'n' => (int) $r['n']], $rows);
 }

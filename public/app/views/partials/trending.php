@@ -2,8 +2,9 @@
 declare(strict_types=1);
 /** @var list<array{name: string, slug: string, n: int}> $tags */
 
-// Trending tags row under the header (task F11): the tags most used by recent stories. The admin decides
-// whether it shows and how many tags it has (Settings → Trending tags).
+// Trending tags row under the header (task F11; F28, owner 2026-12-04): the tags readers clicked and read the most
+// in the last days (trending_tags()). The admin decides whether it shows, how many tags and how many days
+// (Settings → Trending tags).
 if ($tags === []):
     return;
 endif;

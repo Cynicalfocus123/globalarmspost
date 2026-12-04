@@ -93,7 +93,7 @@ test('menu comes from the database, in order', async ({ page }, info) => {
   await page.goto('/');
   const top = page.locator('#main-menu > li > a');
   if (!wide(page)) await page.locator('.menu-toggle').click();
-  await expect(top).toHaveText(['Home', 'Land', 'Air', 'Space', 'Naval', 'Global news', 'Regions', 'Business']);
+  await expect(top).toHaveText(['Home', 'Land', 'Air', 'Space', 'Naval', 'Global News', 'Regions', 'Business']); // "Global News" (task F27, migration 014)
   const rows = sql(dbKey(info), "SELECT i.label FROM menu_items i JOIN menus m ON m.id = i.menu_id WHERE m.location = 'header' AND i.parent_id IS NULL ORDER BY i.position");
   expect(rows.map((r: any) => r.label)).toEqual((await top.allTextContents()).map((t) => t.trim()));
 });
@@ -248,8 +248,10 @@ test('database: migrations ran and a saved setting shows on the page', async ({ 
   const copy = dbKey(info);
   const migrations = sql(copy, 'SELECT id FROM migrations ORDER BY id').map((r: any) => r.id);
   expect(migrations).toEqual(['001_core', '002_starter_content', '003_content', '004_home_sections', '005_admin', '006_search', '007_step5', '008_post_categories', '009_pages',
-    '010_sections_show_newest', '011_featured_stories', '012_breaking_latest', '013_more_home_sections']);
-  expect(sql(copy, 'SELECT COUNT(*) AS n FROM categories')[0].n).toBe(11);
+    '010_sections_show_newest', '011_featured_stories', '012_breaking_latest', '013_more_home_sections', '014_news_readiness']);
+  // 11 categories + Breaking news (migration 014, task B27: a breaking story with no other category goes there).
+  expect(sql(copy, 'SELECT COUNT(*) AS n FROM categories')[0].n).toBe(12);
+  expect(sql(copy, "SELECT name FROM categories WHERE slug = 'breaking'")[0].name).toBe('Breaking news');
   const regions = sql(copy, "SELECT c.slug FROM categories c JOIN categories p ON p.id = c.parent_id WHERE p.slug = 'regions' ORDER BY c.position").map((r: any) => r.slug);
   expect(regions).toEqual(['us', 'asia', 'europe', 'middle-east-africa']);
 

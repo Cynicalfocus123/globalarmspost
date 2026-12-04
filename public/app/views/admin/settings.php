@@ -41,7 +41,7 @@ $tz = setting('timezone', 'UTC');
   <input type="hidden" name="action" value="save">
   <section class="a-card">
     <h2 class="a-h">Trending tags</h2>
-    <p class="a-small">The row of topic chips under the header, from the tags most used by recent stories.</p>
+    <p class="a-small">The row of topic chips under the header: the topics readers clicked and read the most (views of their stories and of the topic's page; search engines are not counted). With no views yet the row is hidden.</p>
     <label class="a-check"><input type="checkbox" name="trending_tags" value="1"<?= setting('trending_tags', '1') === '1' ? ' checked' : '' ?>> Show the trending tags row</label>
     <div class="a-row wrap">
       <label class="a-lbl" for="tt-count">How many tags</label>
@@ -60,6 +60,17 @@ $tz = setting('timezone', 'UTC');
     <label class="a-lbl" for="cache-ttl">Longest time a page may be cached (seconds)</label>
     <input id="cache-ttl" name="cache_ttl" type="number" inputmode="numeric" min="15" max="3600" value="<?= e(setting('cache_ttl', '300')) ?>">
     <p class="a-small cache-stats"><?= (int) $stats['files'] ?> pages cached, <?= $kb ?> KB. Admin pages, API answers and POSTs are never cached.</p>
+  </section>
+
+  <section class="a-card" id="google">
+    <h2 class="a-h">Stories from other publishers in Google</h2>
+    <p class="a-small">Stories the importer or the news bot brought in from other sites (<?= (int) (q_one("SELECT COUNT(*) AS n FROM posts WHERE source_url <> '' AND status <> 'trash'")['n'] ?? 0) ?> now).
+      Google News lists the original article, not copies, and many copies can make Google trust the whole site less.
+      Your own stories are never changed by this.</p>
+    <?php $ig = imported_in_google(); ?>
+    <label class="a-check"><input type="radio" name="imported_in_google" value="index"<?= $ig === 'index' ? ' checked' : '' ?>> List them in Google like my own stories</label>
+    <label class="a-check"><input type="radio" name="imported_in_google" value="noindex"<?= $ig === 'noindex' ? ' checked' : '' ?>> Keep them out of Google (noindex); readers still see them here</label>
+    <label class="a-check"><input type="radio" name="imported_in_google" value="original"<?= $ig === 'original' ? ' checked' : '' ?>> Show the original article as the main version (canonical link to the publisher)</label>
   </section>
 
   <button class="a-btn" type="submit">Save settings</button>

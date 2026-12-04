@@ -9,6 +9,7 @@ declare(strict_types=1);
  *   categories          category slugs to include (their child categories too)
  *   exclude_categories  category slugs to leave out (children too)
  *   tags                tag slugs (any of them)
+ *   author              author id (the author page, task B26)
  *   order_by            date | updated | title | id | views | random
  *   dir                 desc | asc
  *   count, skip         how many, and how many to skip first (works with page numbers)
@@ -54,7 +55,7 @@ function posts_select(): string
     // The author comes from the authors table (B19); author_name is the fallback for stories without one.
     // The main photo's caption and credit are the story's own, else the picture's.
     return "SELECT p.id, p.title, p.slug, p.excerpt, p.summary, p.body, p.credits, COALESCE(a.name, p.author_name) AS author_name,
-                   p.author_id, p.sticky, p.featured, p.live_label, p.views, p.published_at, p.updated_at,
+                   a.slug AS author_slug, p.source_url, p.author_id, p.sticky, p.featured, p.live_label, p.views, p.published_at, p.updated_at,
                    c.slug AS cat_slug, c.name AS cat_name, pc.slug AS cat_parent, pc.name AS cat_parent_name,
                    m.path AS m_path, m.widths AS m_widths, m.has_avif AS m_has_avif, m.width AS m_width, m.height AS m_height, m.alt AS m_alt,
                    CASE WHEN COALESCE(p.featured_caption, '') <> '' THEN p.featured_caption ELSE m.caption END AS m_caption,
@@ -93,6 +94,10 @@ function posts_where(array $o): array
         $where[] = 'p.id IN (SELECT pt.post_id FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE t.slug IN ('
             . implode(',', array_fill(0, count($tags), '?')) . '))';
         array_push($params, ...$tags);
+    }
+    if ((int) ($o['author'] ?? 0) > 0) {
+        $where[] = 'p.author_id = ?';
+        $params[] = (int) $o['author'];
     }
     if (!empty($o['featured_only'])) {
         $where[] = 'p.featured = 1';
@@ -235,9 +240,35 @@ function post_gallery(int $postId): array
                     FROM post_gallery g JOIN media m ON m.id = g.media_id WHERE g.post_id = ? ORDER BY g.position, g.id', [$postId]);
 }
 
-/** One more story view today (site time zone), for the dashboard. */
+/**
+ * A request from a search engine, a link preview or another program, not a reader: never counted as a view, so the
+ * Trending row and "Most read" follow people (task F28). The browsers' own words (Chrome, Firefox, Safari) are kept,
+ * headless ones too (the test runs read pages that way).
+ */
+function is_bot_request(): bool
+{
+    $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    return $ua === '' || preg_match('~bot\b|bot/|crawl|spider|slurp|facebookexternalhit|embedly|preview|feedfetcher|python-|curl/|wget/|httpclient|okhttp|go-http|java/|libwww|scrapy|headless-shell~i', $ua) === 1;
+}
+
+/** One more today (site time zone) in a per-day table: $table has the key column $col, a day and views. */
+function count_daily(string $table, string $col, int $id, string $day): void
+{
+    if (q("UPDATE $table SET views = views + 1 WHERE $col = ? AND day = ?", [$id, $day])->rowCount() === 0) {
+        try {
+            q("INSERT INTO $table ($col, day, views) VALUES (?, ?, 1)", [$id, $day]);
+        } catch (PDOException) {
+            q("UPDATE $table SET views = views + 1 WHERE $col = ? AND day = ?", [$id, $day]); // another request added the day first
+        }
+    }
+}
+
+/** One more story view today (site time zone): the dashboard's "Views today", Most read and the Trending row. */
 function count_view(int $postId): void
 {
+    if (is_bot_request()) {
+        return;
+    }
     q('UPDATE posts SET views = views + 1 WHERE id = ?', [$postId]);
     $day = (new DateTimeImmutable('now', site_tz()))->format('Y-m-d');
     if (q('UPDATE views_daily SET views = views + 1 WHERE day = ?', [$day])->rowCount() === 0) {
@@ -247,4 +278,52 @@ function count_view(int $postId): void
             q('UPDATE views_daily SET views = views + 1 WHERE day = ?', [$day]); // another request added the day first
         }
     }
+    count_daily('post_views_daily', 'post_id', $postId, $day);
+}
+
+/** A reader opened a tag page (a Trending chip or a topic chip under a story): counted for the Trending row (F28). */
+function count_tag_view(string $slug): void
+{
+    if (is_bot_request()) {
+        return;
+    }
+    $tag = q_one('SELECT id FROM tags WHERE slug = ?', [$slug]);
+    if ($tag !== null) {
+        count_daily('tag_views_daily', 'tag_id', (int) $tag['id'], (new DateTimeImmutable('now', site_tz()))->format('Y-m-d'));
+    }
+}
+
+/** The "Breaking news" category (migration 014, task B27): the main category of a breaking story with no other. */
+function breaking_category_id(): int
+{
+    return (int) (q_one("SELECT id FROM categories WHERE slug = 'breaking'")['id'] ?? 0);
+}
+
+/**
+ * A public author (task B26): name, slug, bio, picture, and how many public stories. Null when there is no such
+ * author or the author has no public story yet (an author page is only for someone with stories here).
+ * @return array<string, mixed>|null
+ */
+function author_public(string $slug): ?array
+{
+    $a = q_one('SELECT a.id, a.name, a.slug, a.bio, m.path, m.widths, m.has_avif, m.width, m.height, m.alt
+                  FROM authors a LEFT JOIN media m ON m.id = a.media_id WHERE a.slug = ?', [$slug]);
+    if ($a === null) {
+        return null;
+    }
+    $a['stories'] = posts_count(['author' => (int) $a['id']]);
+    return $a['stories'] > 0 ? $a : null;
+}
+
+/** "How Google treats stories from other publishers" (Settings, task B26): index | noindex | original. */
+function imported_in_google(): string
+{
+    $v = setting('imported_in_google', 'index');
+    return in_array($v, ['index', 'noindex', 'original'], true) ? $v : 'index';
+}
+
+/** SQL for "story p is one Google may list": with "noindex" or "original", imported stories are left out (sitemaps). */
+function google_listed_sql(): string
+{
+    return imported_in_google() === 'index' ? '1 = 1' : "p.source_url = ''";
 }

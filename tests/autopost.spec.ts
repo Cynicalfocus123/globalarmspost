@@ -29,12 +29,12 @@ function importer(info: TestInfo, args: string[]): { code: number; out: string }
 const setting = (info: TestInfo, name: string) => sql(info, 'SELECT value FROM settings WHERE name = ?', name)[0]?.value;
 
 /** A one-article list in the news bot's website format. */
-function list(info: TestInfo, url: string, title: string): string {
+function list(info: TestInfo, url: string, title: string, categories: string[] = ['land', 'europe']): string {
   const dir = join(info.outputDir, 'autopost');
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'site-articles.json');
   writeFileSync(file, JSON.stringify({ generated: new Date().toISOString(), per_category: 2, articles: [
-    { title, url, source: 'Test Wire', published: new Date().toISOString(), categories: ['land', 'europe'] },
+    { title, url, source: 'Test Wire', published: new Date().toISOString(), categories },
   ] }));
   return file;
 }
@@ -150,6 +150,12 @@ test('breaking news has its own 4 a day, apart from the 2 per category; the day 
       expect(Number(sql(info, 'SELECT COUNT(*) AS n FROM posts WHERE title = ?', title)[0].n)).toBe(0);
       const saved = JSON.parse(setting(info, 'autopost_day'));
       expect(saved).toMatchObject({ date: today, tz: 'America/Los_Angeles', breaking: 1, counts: { land: 2 } });
+      // Owner, 2026-12-04 (task B27): a breaking story the bot lists with no category goes to Breaking news; it is
+      // never refused for having no category (the address guard still keeps this local page out).
+      const none = importer(info, [list(info, `http://127.0.0.1:${port}/none`, `${title} none`, []), '--auto', '--breaking']);
+      expect(none.code, none.out).toBe(0);
+      expect(none.out).not.toContain('no category for');
+      expect(none.out).toContain('Added: 0.');
     } finally {
       sql(info, "DELETE FROM settings WHERE name = 'autopost_day'");
       if (before !== '') sql(info, "INSERT INTO settings (name, value) VALUES ('autopost_day', ?)", before);

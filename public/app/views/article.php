@@ -49,7 +49,7 @@ $latest = posts_query(['exclude_ids' => [(int) $p['id']], 'count' => 6]);
     <span class="byline-pic"><?= picture($authorMedia, '48px', true) ?></span>
     <?php endif; ?>
     <div class="byline-text">
-      <?php if ((string) $p['author_name'] !== ''): ?><div class="byline-name">By <b><?= e((string) $p['author_name']) ?></b></div><?php endif; ?>
+      <?php if ((string) $p['author_name'] !== ''): ?><div class="byline-name">By <?php if ((string) ($p['author_slug'] ?? '') !== ''): ?><a class="byline-link" rel="author" href="<?= e(site_link('author', ['slug' => (string) $p['author_slug']])) ?>"><b><?= e((string) $p['author_name']) ?></b></a><?php else: ?><b><?= e((string) $p['author_name']) ?></b><?php endif; ?></div><?php endif; ?>
       <div class="byline-when mute">
         <time datetime="<?= e(str_replace(' ', 'T', $publish) . 'Z') ?>"><?= e(fmt_full($publish)) ?></time>
         <?php if ($updated !== ''): ?> · <span class="updated">Updated <?= e(fmt_full($updated)) ?></span><?php endif; ?>

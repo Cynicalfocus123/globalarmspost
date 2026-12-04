@@ -14,6 +14,7 @@ declare(strict_types=1);
  * --breaking (with --auto; owner, 2026-12-03; scripts/autopost/run-breaking.sh, run by run-daily.sh at 07:00 Pacific): the bot's breaking
  * news list. At most BREAKING_PER_DAY new stories a day in all (any category), each ticked "Breaking news" (the
  * homepage's top section). They are counted apart: the 2 stories per category of the daily run stay as they are.
+ * A breaking story the bot lists with no category goes to the Breaking news category (/breaking; owner 2026-12-04, B27).
  *
  * The list: the newsbot's out/site-articles.json (`python -m newsbot run --per-category 2`: headline, link,
  * publisher, time and the site categories, main first) or its older out/articles.md (category = list heading).
@@ -423,7 +424,7 @@ if (str_ends_with(strtolower($listFile), '.json')) {
         $items[$url] = [
             'title' => plain((string) ($a['title'] ?? '')), 'url' => $url,
             'source' => plain((string) ($a['source'] ?? '')) ?: (string) parse_url($url, PHP_URL_HOST),
-            'date' => (string) ($a['published'] ?? ''), 'cat' => $slugs[0] ?? 'global-news', 'extra' => array_slice($slugs, 1),
+            'date' => (string) ($a['published'] ?? ''), 'cat' => $slugs[0] ?? ($breaking ? 'breaking' : 'global-news'), 'extra' => array_slice($slugs, 1),
         ];
     }
 } else {
@@ -643,7 +644,8 @@ foreach ($ready as $r) {
         $problems[] = "NOT SAVED: $title: " . $e->getMessage();
         continue;
     }
-    q('UPDATE posts SET published_at = ?, created_at = ?, updated_at = ? WHERE id = ?', [$published, $published, max($published, (string) $modified), $saved['id']]);
+    // source_url (task B26): the original article, for Settings -> "Stories from other publishers in Google".
+    q('UPDATE posts SET published_at = ?, created_at = ?, updated_at = ?, source_url = ? WHERE id = ?', [$published, $published, max($published, (string) $modified), $it['url'], $saved['id']]);
     echo "  added #{$saved['id']} [{$it['cat']}] $title ($published" . ($mediaId > 0 ? ', picture' : ', NO picture') . ", $chars chars)\n";
     $added[] = ['id' => (int) $saved['id'], 'title' => $title, 'category' => $it['cat']];
     $made++;

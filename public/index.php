@@ -57,6 +57,14 @@ if ($parts === ['sitemap.xml'] || $isFeed) {
     echo $xml;
     exit;
 }
+// Google News sitemap (task B26): the stories of the last 2 days with the news:news tags. Not cached as a page:
+// small, and it must show a new story at once.
+if ($parts === ['news-sitemap.xml']) {
+    header('Content-Type: application/xml; charset=utf-8');
+    header('Cache-Control: public, max-age=300');
+    echo news_sitemap_xml();
+    exit;
+}
 if ($parts === ['robots.txt']) {
     header('Content-Type: text/plain; charset=utf-8');
     echo robots_txt();
@@ -75,6 +83,8 @@ if ($cacheKey !== null) {
     if ($hit !== null) {
         if ($hit['post'] > 0) {
             count_view($hit['post']); // a served page is still a read
+        } elseif (count($parts) === 2 && $parts[0] === 'tag') {
+            count_tag_view($parts[1]); // the Trending row counts tag page visits too (task F28)
         }
         http_response_code($hit['status']);
         header('X-Cache: HIT');
@@ -135,9 +145,20 @@ if (count($parts) === 1 && $parts[0] === 'search') {
 if (count($parts) === 2 && $parts[0] === 'tag') {
     $tag = q_one('SELECT id, name, slug FROM tags WHERE slug = ?', [$parts[1]]);
     if ($tag !== null) {
+        count_tag_view((string) $tag['slug']);
         $posts = posts_query(['tags' => [(string) $tag['slug']], 'count' => 20, 'page' => $page]);
         $send('Tag: ' . (string) $tag['name'], view('tag', ['tag' => $tag, 'posts' => $posts, 'page' => $page]), 200, 0,
             seo_page_meta(public_url('tag', ['slug' => (string) $tag['slug'], 'page' => (string) $page]), 'Stories about ' . (string) $tag['name'] . ' from ' . setting('site_name', 'Global Arms Post') . '.'));
+    }
+}
+
+// Author page (task B26): /author/{slug}: picture, bio and every story by this author, newest first.
+if (count($parts) === 2 && $parts[0] === 'author') {
+    $author = author_public($parts[1]);
+    if ($author !== null) {
+        $posts = posts_query(['author' => (int) $author['id'], 'count' => 20, 'page' => $page]);
+        $send((string) $author['name'], view('author', ['author' => $author, 'posts' => $posts, 'page' => $page]), 200, 0,
+            seo_author_meta($author, $page));
     }
 }
 

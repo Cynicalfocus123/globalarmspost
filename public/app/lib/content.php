@@ -91,8 +91,13 @@ function story_save(array $in, int $userId): array
         throw new InputError('Please write a headline.');
     }
     $categoryId = (int) ($in['category_id'] ?? 0);
+    // Breaking news alone (owner, 2026-12-04, task B27): ticked Breaking news and no category = the Breaking news
+    // category (/breaking) is its main category, so nobody has to choose one.
+    if ($categoryId === 0 && !empty($in['featured'])) {
+        $categoryId = breaking_category_id();
+    }
     if (q_one('SELECT id FROM categories WHERE id = ?', [$categoryId]) === null) {
-        throw new InputError('Please choose a category.');
+        throw new InputError('Please tick a category, or tick Breaking news.');
     }
     $authorId = (int) ($in['author_id'] ?? 0);
     $author = $authorId > 0 ? q_one('SELECT id, name FROM authors WHERE id = ?', [$authorId]) : null;

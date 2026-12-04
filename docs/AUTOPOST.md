@@ -90,6 +90,14 @@ importer; a count saved under the old Bangkok day starts over once).
    To try the breaking news part at once: `/opt/newsbot/run-breaking.sh now`, then
    `tail -n 40 /opt/newsbot/logs/breaking.log` and look at the homepage's Breaking news section.
 
+### Breaking news with no category (2026-12-04, task B27)
+
+1. Upload the new site code (`live/backend/app/` → `/var/www/globalarmspost.com/backend/app/`) and run the migrations
+   as www-data (`sudo -u www-data php /var/www/globalarmspost.com/backend/app/cli/migrate.php`): migration 014 adds the
+   Breaking news category (`/breaking`), renames the header's "Geopolitics" to "Global News", and adds the view tables.
+2. Upload the bot's `newsbot/site_mode.py` from `D:\mstar companies\bot system` to `/opt/newsbot/newsbot/`: a breaking
+   story the sorter cannot place is now sent with no category (was: Global news), and the site puts it under Breaking news.
+
 ## Setup on the VPS (once)
 
 The owner does these one at a time in the VPS terminal (Hostinger → VPS → Browser terminal, signed in as root),

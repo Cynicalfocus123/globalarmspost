@@ -16,7 +16,9 @@ History, rules and design notes: [PROJECT_LOG.md](PROJECT_LOG.md). Wireframes: [
 - Every story page has the full article: byline with the author's picture, Aa text size (remembered), Share (the phone's share sheet, a menu with plain links elsewhere), a photo gallery with arrows, counter and full screen, the Summary box, the credits line, topic chips that open the tag pages, and "More in {category}" and "Latest news" rows.
 - **Smart search** at `/search?q=` (`/#search?q=` in the git copy): its own word index, so joined words ("ukrainewar"), word forms ("missile"/"missiles"), typos ("Did you mean …"), ranking, highlights, category and date filters, sort and pages. The header's search box shows suggestions while typing (`/api/suggest`, rate limited, no third-party code).
 - **Page cache**: public pages are kept in `storage/cache/pages` and expire at the next scheduled story's time; every save in the admin clears them. Admin pages, API answers and POSTs are never cached.
-- **Trending tags** row under the header, from the tags most used by recent stories.
+- **Trending tags** row under the header: the topics readers read the most (story views + tag page visits of the last days; search engines not counted).
+- **Author pages** (`/author/{name}`): picture, bio (Admin → Authors) and every story by that author; the byline links there. **Google News sitemap** `/news-sitemap.xml`. Settings → "Stories from other publishers in Google" (list / keep out / original as main version).
+- A story can be posted with only **Breaking news** ticked: it goes to the Breaking news category (`/breaking/{slug}`).
 - `/admin/settings` holds the trending tags, the cache and the **Rebuild search index** button.
 
 ## Step 5: the rest of the admin, SEO, the API and backups

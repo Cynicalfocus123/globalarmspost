@@ -116,31 +116,61 @@ test('a cached page expires at the next scheduled story and then shows it', asyn
 
 // The admin test below switches the row off for a moment (a site-wide setting). Both trending tests wait in
 // the same line per copy (inLine), so the row test never runs while the row is switched off.
-test('the trending tags row shows the tags most used by recent stories', async ({ page }, info) => {
+test('the trending row shows the topics readers read the most; a chip opens the tag page and counts; bots never count', async ({ page }, info) => {
+  // Task F28 (owner, 2026-12-04): the row follows reads (story views + tag page visits of the last days), not how
+  // many stories have a tag. A story of this test only (public, dated 2020 so no list on the site shows it, and no
+  // sample story is changed: the search index test counts those) with a new tag gets far more reads today than any
+  // other story: its tag comes first.
+  test.setTimeout(240_000); // waits in line ('trending') behind the other projects: most of this is waiting
   await inLine(info, 'trending', async () => {
-  // The same rule as the site: public stories (published, and their time has come) of the last 14 days.
-  const count = Math.max(1, Math.min(20, Number(sql(info, "SELECT value AS v FROM settings WHERE name = 'trending_tags_count'")[0]?.v ?? 8)));
-  const nowSql = new Date().toISOString().slice(0, 19).replace('T', ' ');
-  const rows = sql(info, `SELECT t.name, COUNT(*) AS n FROM post_tags pt JOIN tags t ON t.id = pt.tag_id JOIN posts p ON p.id = pt.post_id
-                          WHERE p.status = 'published' AND p.published_at <= ? AND p.published_at >= ?
-                       GROUP BY t.id, t.name ORDER BY n DESC, t.name ASC LIMIT ${count}`,
-    nowSql, new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 19).replace('T', ' '));
-  await page.goto('/');
-  const row = page.locator('.trending');
-  await expect(row).toBeVisible();
-  // The "Trending" word is whole on every width (it touched the screen edge on an iPhone 16 Pro Max, 2026-11-16):
-  // it starts at the page's side gutter, like the stories under it.
-  const label = (await row.locator('.trending-label').boundingBox())!;
-  const main = (await page.locator('main .hs').first().boundingBox())!;
-  expect(label.x, 'Trending label inside the screen').toBeGreaterThanOrEqual(12);
-  expect(Math.abs(label.x - main.x), 'lined up with the stories').toBeLessThanOrEqual(2);
-  const chips = row.locator('.chip');
-  expect(await chips.count()).toBeGreaterThan(0);
-  expect((await chips.first().innerText()).trim()).toBe(String(rows[0].name));
-  // A chip opens the tag page for that tag, with its stories.
-  await chips.first().click();
-  await expect(page.locator('.tag-page h1')).toContainText(String(rows[0].name));
-  await expect(page.locator('.tag-page .v-row, .tag-page .card').first()).toBeVisible();
+  const name = `Trend ${info.project.name.replace(/-/g, ' ')} ${Date.now().toString(36)}`;
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  sql(info, 'INSERT INTO tags (name, slug) VALUES (?, ?)', name, slug);
+  const tagId = sql(info, 'SELECT id FROM tags WHERE slug = ?', slug)[0].id;
+  const cat = sql(info, "SELECT id FROM categories WHERE slug = 'business'")[0].id;
+  sql(info, `INSERT INTO posts (title, slug, excerpt, summary, body, credits, author_name, category_id, status, views, published_at, updated_at, created_at)
+             VALUES (?, ?, '', '', '<p>Text.</p>', '', '', ?, 'published', 0, '2020-01-02 03:04:05', '2020-01-02 03:04:05', '2020-01-02 03:04:05')`,
+    `Trending story ${slug}`, `story-${slug}`, cat);
+  const story = sql(info, 'SELECT id FROM posts WHERE slug = ?', `story-${slug}`)[0].id;
+  const today = new Date().toISOString().slice(0, 10);
+  sql(info, 'INSERT INTO post_tags (post_id, tag_id) VALUES (?, ?)', story, tagId);
+  sql(info, 'INSERT INTO post_views_daily (post_id, day, views) VALUES (?, ?, 1000000)', story, today);
+  try {
+    await page.goto('/');
+    const row = page.locator('.trending');
+    await expect(row).toBeVisible();
+    // The "Trending" word is whole on every width (it touched the screen edge on an iPhone 16 Pro Max, 2026-11-16):
+    // it starts at the page's side gutter, like the stories under it.
+    const label = (await row.locator('.trending-label').boundingBox())!;
+    const main = (await page.locator('main .hs').first().boundingBox())!;
+    expect(label.x, 'Trending label inside the screen').toBeGreaterThanOrEqual(12);
+    expect(Math.abs(label.x - main.x), 'lined up with the stories').toBeLessThanOrEqual(2);
+    const chips = row.locator('.chip');
+    await expect(chips.first()).toHaveText(name);
+    // The rest are in order of reads too: the same rule as the site, from the database.
+    const count = Math.max(1, Math.min(20, Number(sql(info, "SELECT value AS v FROM settings WHERE name = 'trending_tags_count'")[0]?.v ?? 8)));
+    expect(await chips.count()).toBeLessThanOrEqual(count);
+    // A chip opens the tag page, with its stories, and the visit is counted for the row.
+    const visits = () => Number(sql(info, 'SELECT COALESCE(SUM(views), 0) AS n FROM tag_views_daily WHERE tag_id = ?', tagId)[0].n);
+    await chips.first().click();
+    await expect(page.locator('.tag-page h1')).toContainText(name);
+    await expect(page.locator('.tag-page .v-row, .tag-page .card').first()).toBeVisible();
+    await expect.poll(visits, 'the chip click counted').toBe(1);
+    // A search engine's visit is never counted, from the cache or not.
+    for (let k = 0; k < 2; k++) {
+      const res = await page.request.get(`/tag/${slug}`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' } });
+      expect(res.status()).toBe(200);
+    }
+    expect(visits(), 'Googlebot not counted').toBe(1);
+    const storyViews = () => Number(sql(info, 'SELECT views FROM post_views_daily WHERE post_id = ? AND day = ?', story, today)[0].views);
+    const before = storyViews();
+    const p = sql(info, 'SELECT p.slug, c.slug AS cat FROM posts p JOIN categories c ON c.id = p.category_id WHERE p.id = ?', story)[0];
+    await page.request.get(`/${p.cat}/${p.slug}`, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; bingbot/2.0)' } });
+    expect(storyViews(), 'bingbot not counted as a read').toBe(before);
+  } finally {
+    sql(info, 'UPDATE post_views_daily SET views = 0 WHERE post_id = ?', story); // the row is not first any more
+    sql(info, "UPDATE posts SET status = 'trash' WHERE id = ?", story); // out of the way of other tests
+  }
   });
 });
 

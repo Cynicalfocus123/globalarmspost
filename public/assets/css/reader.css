@@ -115,6 +115,17 @@
 .pager-btn:hover{border-color:var(--ink)}
 .pager-n{color:var(--mute);font-size:13px}
 
+/* Byline link + author page (task B26): picture and bio from Admin -> Authors, then the author's stories */
+.byline-link{color:inherit;text-decoration:none}
+.byline-link:hover b,.byline-link:focus-visible b{text-decoration:underline;text-underline-offset:3px;color:var(--red)}
+.author-head{display:flex;gap:22px;align-items:flex-start;padding:8px 0 24px;margin:0 0 22px;border-bottom:1px solid var(--line)}
+.author-pic img{width:120px;height:120px;border-radius:50%;object-fit:cover;display:block}
+.author-text{min-width:0;flex:1}
+.author-kicker{margin:0 0 4px;font:700 12px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--red)}
+.author-name{font:600 clamp(28px,4vw,40px)/1.1 var(--serif);margin:0 0 10px;overflow-wrap:anywhere}
+.author-bio{font-size:16px;line-height:1.6;max-width:65ch;margin:0 0 10px;overflow-wrap:anywhere}
+.author-count{font-size:13.5px;margin:0}
+
 /* Phones and small tablets */
 @media (max-width:899.98px){
   .grid.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -125,6 +136,9 @@
   .trending-list{gap:6px}
   .byline{gap:10px}
   .byline-name,.byline-when{font-size:13px}
+  .author-head{gap:14px;padding-bottom:18px}
+  .author-pic img{width:76px;height:76px}
+  .author-bio{font-size:15px}
   .art-tools{margin-left:0;width:100%}
   .tool-btn{min-height:44px;flex:1}
   .aa-menu,.share-menu{left:0;right:auto;top:52px}

@@ -811,7 +811,9 @@ renderGallery();
 function seo() {
   const cat = data.categories.find((c) => c.id === state.categoryId);
   const slug = els.slug.value.trim() || slugify(els.title.value) || 'story';
-  const path = data.link_mode === 'path' ? `/${cat ? cat.slug : 'category'}/${slug}` : `/#news/${slug}`;
+  // Breaking news with no category ticked goes to /breaking/{slug} (task B27).
+  const catSlug = cat ? cat.slug : (els.featured.checked ? 'breaking' : 'category');
+  const path = data.link_mode === 'path' ? `/${catSlug}/${slug}` : `/#news/${slug}`;
   $('.seo-url', form).textContent = data.site + path;
   $('.seo-title', form).textContent = els.title.value.trim() || 'Headline goes here';
   const desc = els.excerpt.value.trim() || body.innerText.replace(/\s+/g, ' ').trim();
@@ -819,6 +821,7 @@ function seo() {
 }
 const slugify = (t) => t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 100);
 for (const el of [els.title, els.excerpt, els.slug]) el.addEventListener('input', seo);
+els.featured.addEventListener('change', seo);
 body.addEventListener('input', seo);
 seo();
 
@@ -843,7 +846,8 @@ async function save() {
   if (state.busy) return stop('Wait until the pictures are ready.');
   showError('');
   if (!els.title.value.trim()) { form.dataset.active = 'write'; els.title.focus(); return stop('Please write a headline.'); }
-  if (!state.categoryId) return stop('Please tick a category (Details).');
+  // Breaking news alone is enough (owner, 2026-12-04, task B27): the server then uses the Breaking news category.
+  if (!state.categoryId && !els.featured.checked) return stop('Please tick a category, or tick Breaking news (Details).');
   els.save.disabled = true;
   els.saved.textContent = 'Saving…';
   try {

@@ -43,6 +43,16 @@ function seo_post_meta(array $p): array
     $tags = array_column(q_all('SELECT t.name FROM post_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.post_id = ? ORDER BY t.name', [(int) $p['id']]), 'name');
     $site = setting('site_name', 'Global Arms Post');
     $author = (string) $p['author_name'];
+    $authorSlug = (string) ($p['author_slug'] ?? '');
+    // The byline's person with the address of their author page (task B26): Google links a story to a real person.
+    $person = ['@type' => 'Person', 'name' => $author];
+    if ($authorSlug !== '') {
+        $person['url'] = public_url('author', ['slug' => $authorSlug]);
+    }
+    // Stories from other publishers (task B26, Settings): listed as usual, kept out of Google (noindex), or with the
+    // original article as the main version (canonical). The JSON-LD always names the original (isBasedOn).
+    $source = (string) ($p['source_url'] ?? '');
+    $mode = $source !== '' ? imported_in_google() : 'index';
     $ld = [
         '@context' => 'https://schema.org',
         '@type' => 'NewsArticle',
@@ -53,7 +63,7 @@ function seo_post_meta(array $p): array
         'mainEntityOfPage' => ['@type' => 'WebPage', '@id' => $canonical],
         'url' => $canonical,
         'articleSection' => (string) $p['cat_name'],
-        'author' => $author !== '' ? [['@type' => 'Person', 'name' => $author]] : [['@type' => 'Organization', 'name' => $site]],
+        'author' => $author !== '' ? [$person] : [['@type' => 'Organization', 'name' => $site]],
         'publisher' => [
             '@type' => 'Organization',
             'name' => $site,
@@ -63,12 +73,16 @@ function seo_post_meta(array $p): array
     if ($image !== null) {
         $ld['image'] = [$image['url']];
     }
+    if ($source !== '') {
+        $ld['isBasedOn'] = $source;
+    }
     if ($tags !== []) {
         $ld['keywords'] = implode(', ', array_map('strval', $tags));
     }
     return [
         'description' => $description,
-        'canonical' => $canonical,
+        'canonical' => $mode === 'original' ? $source : $canonical,
+        'og_url' => $canonical,
         'type' => 'article',
         'image' => $image,
         'published' => $published,
@@ -76,6 +90,34 @@ function seo_post_meta(array $p): array
         'section' => (string) $p['cat_name'],
         'tags' => array_map('strval', $tags),
         'jsonld' => $ld,
+        'robots' => $mode === 'noindex' ? 'noindex, follow' : '',
+    ];
+}
+
+/**
+ * Meta for an author page (task B26): the bio as the description, the picture, and ProfilePage + Person JSON-LD.
+ * @param array<string, mixed> $a a row of author_public()
+ * @return array<string, mixed>
+ */
+function seo_author_meta(array $a, int $page = 1): array
+{
+    $site = setting('site_name', 'Global Arms Post');
+    $url = public_url('author', ['slug' => (string) $a['slug']]);
+    $bio = seo_text((string) ($a['bio'] ?? ''));
+    $image = (string) ($a['path'] ?? '') !== '' ? seo_image(['path' => $a['path'], 'widths' => $a['widths'], 'width' => $a['width'], 'height' => $a['height'], 'alt' => $a['alt']]) : null;
+    $person = ['@type' => 'Person', 'name' => (string) $a['name'], 'url' => $url, 'worksFor' => ['@type' => 'Organization', 'name' => $site]];
+    if ($bio !== '') {
+        $person['description'] = $bio;
+    }
+    if ($image !== null) {
+        $person['image'] = $image['url'];
+    }
+    return [
+        'description' => $bio !== '' ? $bio : seo_text('Stories by ' . (string) $a['name'] . ' on ' . $site . '.'),
+        'canonical' => public_url('author', ['slug' => (string) $a['slug'], 'page' => (string) $page]),
+        'type' => 'profile',
+        'image' => $image,
+        'jsonld' => ['@context' => 'https://schema.org', '@type' => 'ProfilePage', 'url' => $url, 'mainEntity' => $person],
         'robots' => '',
     ];
 }
@@ -140,8 +182,9 @@ function seo_head(string $title, array $meta): string
     $out .= $tag('property', 'og:type', (string) ($meta['type'] ?? 'website'));
     $out .= $tag('property', 'og:title', $title === '' ? $site : $title);
     $out .= $tag('property', 'og:description', $description);
-    if ($canonical !== '') {
-        $out .= $tag('property', 'og:url', $canonical);
+    $ogUrl = (string) ($meta['og_url'] ?? $canonical); // the story's own address, also when the canonical is the original
+    if ($ogUrl !== '') {
+        $out .= $tag('property', 'og:url', $ogUrl);
     }
     $image = $meta['image'] ?? null;
     if (is_array($image)) {
@@ -200,13 +243,18 @@ function sitemap_xml(): string
         $out .= $url(public_url('category', ['slug' => (string) $c['slug']]), $catLast[(int) $c['id']] ?? '');
     }
     $rows = q_all("SELECT p.slug, p.published_at, p.updated_at, c.slug AS cat_slug FROM posts p JOIN categories c ON c.id = p.category_id
-                    WHERE p.status = 'published' AND p.published_at <= ? ORDER BY p.published_at DESC, p.id DESC LIMIT 45000", [$now]);
+                    WHERE p.status = 'published' AND p.published_at <= ? AND " . google_listed_sql() . " ORDER BY p.published_at DESC, p.id DESC LIMIT 45000", [$now]);
     foreach ($rows as $p) {
         $last = max((string) $p['published_at'], (string) $p['updated_at']);
         $out .= $url(public_url('article', ['category' => (string) $p['cat_slug'], 'slug' => (string) $p['slug']]), min($last, $now));
     }
     foreach (q_all('SELECT slug, updated_at FROM pages ORDER BY slug') as $pg) {
         $out .= $url(public_url('page', ['slug' => (string) $pg['slug']]), min((string) $pg['updated_at'], $now));
+    }
+    // Author pages (task B26): every author with a public story.
+    foreach (q_all("SELECT a.slug, MAX(p.published_at) AS at FROM authors a JOIN posts p ON p.author_id = a.id
+                     WHERE p.status = 'published' AND p.published_at <= ? GROUP BY a.id, a.slug ORDER BY a.slug", [$now]) as $a) {
+        $out .= $url(public_url('author', ['slug' => (string) $a['slug']]), (string) $a['at']);
     }
     $tags = q_all("SELECT t.slug, MAX(p.published_at) AS at FROM tags t JOIN post_tags pt ON pt.tag_id = t.id JOIN posts p ON p.id = pt.post_id
                     WHERE p.status = 'published' AND p.published_at <= ? GROUP BY t.id, t.slug ORDER BY t.slug", [$now]);
@@ -293,10 +341,34 @@ function rss_xml(): string
     return $out . "</channel>\n</rss>\n";
 }
 
-/** /robots.txt: everything but the admin, and where the sitemap is. */
+/** /robots.txt: everything but the admin, and where the sitemaps are (the Google News one too, task B26). */
 function robots_txt(): string
 {
-    return "User-agent: *\nDisallow: /admin\n\nSitemap: " . absolute_url('/sitemap.xml') . "\n";
+    return "User-agent: *\nDisallow: /admin\n\nSitemap: " . absolute_url('/sitemap.xml') . "\nSitemap: " . absolute_url('/news-sitemap.xml') . "\n";
+}
+
+/**
+ * /news-sitemap.xml (task B26): the Google News sitemap. Public stories of the last 2 days (Google's rule), newest
+ * first, at most 1000, each with the news:news tags: publication name + language, publication date, headline.
+ * Imported stories are left out when Settings keeps them out of Google.
+ */
+function news_sitemap_xml(): string
+{
+    $x = static fn (string $s): string => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $now = now_utc();
+    $site = setting('site_name', 'Global Arms Post');
+    $rows = q_all("SELECT p.title, p.slug, p.published_at, c.slug AS cat_slug FROM posts p JOIN categories c ON c.id = p.category_id
+                    WHERE p.status = 'published' AND p.published_at <= ? AND p.published_at >= ? AND " . google_listed_sql() . "
+                    ORDER BY p.published_at DESC, p.id DESC LIMIT 1000", [$now, gmdate('Y-m-d H:i:s', time() - 2 * 86400)]);
+    $out = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+        . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">' . "\n";
+    foreach ($rows as $p) {
+        $out .= '<url><loc>' . $x(public_url('article', ['category' => (string) $p['cat_slug'], 'slug' => (string) $p['slug']])) . '</loc>'
+            . '<news:news><news:publication><news:name>' . $x($site) . '</news:name><news:language>en</news:language></news:publication>'
+            . '<news:publication_date>' . $x(seo_time((string) $p['published_at'])) . '</news:publication_date>'
+            . '<news:title>' . $x((string) $p['title']) . '</news:title></news:news></url>' . "\n";
+    }
+    return $out . '</urlset>' . "\n";
 }
 
 /**

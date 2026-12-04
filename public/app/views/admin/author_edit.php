@@ -5,7 +5,8 @@ declare(strict_types=1);
 $a = $author ?? ['id' => 0, 'name' => '', 'email' => '', 'bio' => '', 'media_id' => 0, 'avatar' => ''];
 $id = (int) ($a['id'] ?? 0);
 ?>
-<div class="a-head"><a class="a-back" href="/admin/authors">‹ Authors</a><h1><?= $id > 0 ? 'Edit author' : 'New author' ?></h1></div>
+<div class="a-head"><a class="a-back" href="/admin/authors">‹ Authors</a><h1><?= $id > 0 ? 'Edit author' : 'New author' ?></h1>
+  <?php if ($id > 0 && (string) ($a['slug'] ?? '') !== ''): ?><a class="a-btn2 sm author-view" href="<?= e(site_link('author', ['slug' => (string) $a['slug']], 'path')) ?>" target="_blank" rel="noopener">View author page</a><?php endif; ?></div>
 <?php if ($error !== ''): ?><p class="a-error" role="alert"><?= e($error) ?></p><?php endif; ?>
 <form method="post" action="/admin/authors/<?= $id > 0 ? $id : 'new' ?>" class="a-form a-card narrow author-form">
   <?= csrf_field() ?>
@@ -18,6 +19,6 @@ $id = (int) ($a['id'] ?? 0);
   <p class="a-small author-pic-status" role="status" aria-live="polite"></p>
   <label for="a-name">Name</label><input id="a-name" name="name" required maxlength="120" value="<?= e((string) $a['name']) ?>">
   <label for="a-email">Email</label><input id="a-email" name="email" type="email" maxlength="190" value="<?= e((string) ($a['email'] ?? '')) ?>">
-  <label for="a-bio">Short bio</label><textarea id="a-bio" name="bio" rows="3" maxlength="2000"><?= e((string) ($a['bio'] ?? '')) ?></textarea>
+  <label for="a-bio">Short bio (shown on the author page, under the name)</label><textarea id="a-bio" name="bio" rows="3" maxlength="2000"><?= e((string) ($a['bio'] ?? '')) ?></textarea>
   <button class="a-btn" type="submit">Save author</button>
 </form>

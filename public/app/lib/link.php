@@ -9,6 +9,7 @@ declare(strict_types=1);
  *   category   /#asia, /#regions/asia   /asia          (?page=2 for older stories)
  *   article    /#news/{slug}            /{category}/{slug}
  *   tag        /#tag/usa                /tag/usa
+ *   author     /#author/jane-doe        /author/jane-doe
  *   search     /#search?q=              /search?q=
  *   page       /#contact                /contact
  *   admin      /admin                   /admin
@@ -31,6 +32,7 @@ function site_link(string $route, array $p = [], ?string $mode = null): string
             : '/' . $slug) . $page,
         'article' => $hash ? '/#news/' . $slug : '/' . rawurlencode($p['category'] ?? '') . '/' . $slug,
         'tag' => (($hash ? '/#tag/' : '/tag/') . $slug) . $page,
+        'author' => (($hash ? '/#author/' : '/author/') . $slug) . $page,
         'search' => ($hash ? '/#search' : '/search') . $query,
         'page' => ($hash ? '/#' : '/') . $slug,
         'admin' => '/admin',
@@ -112,5 +114,5 @@ function search_url(array $p, int $page = 1): string
  */
 function reserved_slugs(): array
 {
-    return ['home', 'admin', 'api', 'search', 'tag', 'install', 'assets', 'uploads', 'feed', 'sitemap.xml', 'robots.txt', 'app', 'storage'];
+    return ['home', 'admin', 'api', 'search', 'tag', 'author', 'install', 'assets', 'uploads', 'feed', 'sitemap.xml', 'news-sitemap.xml', 'robots.txt', 'app', 'storage'];
 }

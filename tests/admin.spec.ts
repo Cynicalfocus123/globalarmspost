@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { users, sql, login, logout, addUser, csrf, totp, uniq, narrow, sheetBottom, fileThere, noSidewaysScroll, photoFile, photoFile2, avatarFile, meta } from './admin-helpers';
+import { users, sql, login, logout, addUser, csrf, totp, uniq, narrow, sheetBottom, fileThere, noSidewaysScroll, photoFile, photoFile2, avatarFile, meta, inLine } from './admin-helpers';
 import { readFileSync } from 'node:fs';
 
 // Step 3: the admin (wireframe section 5). Same 18 projects as the site tests (git/live × Chromium/Firefox/WebKit ×
@@ -526,6 +526,67 @@ test('authors page: list with story counts; add and edit an author', async ({ pa
   expect(sql(info, 'SELECT name FROM authors WHERE id = ?', a.id)[0].name).toBe(`${name} Jr`);
   await page.goto('/admin/authors');
   await expect(page.locator('.author-row', { hasText: `${name} Jr` })).toHaveCount(1);
+});
+
+test('the picture and bio of an author saved in Admin -> Authors show on the public author page', async ({ page }, info) => {
+  // Owner, 2026-12-04 (task B26): the author page shows what the admin saves for that author.
+  test.setTimeout(240_000); // waits in line ('author-bio') behind the other projects: most of this is waiting
+  await login(page, users.admin);
+  const a = sql(info, "SELECT id, name, slug, bio, media_id FROM authors WHERE slug = 'mei-lin'")[0];
+  const bio = uniq(info, 'Mei Lin reports on naval shipbuilding');
+  await inLine(info, 'author-bio', async () => {
+    try {
+      await page.goto(`/admin/authors/${a.id}`);
+      await page.locator('html[data-ui="ready"]').waitFor();
+      await page.fill('#a-bio', bio);
+      await page.setInputFiles('.author-pic-file', avatarFile);
+      await expect(page.locator('.author-pic-status')).toContainText('Picture ready', { timeout: 60_000 });
+      await page.click('.author-form button[type="submit"]');
+      await expect(page.locator('.a-flash')).toHaveText('Author saved.');
+      const saved = sql(info, 'SELECT bio, media_id FROM authors WHERE id = ?', a.id)[0];
+      expect(saved.bio).toBe(bio);
+      expect(saved.media_id).toBeGreaterThan(0);
+      await expect(page.locator('.author-view')).toHaveAttribute('href', new RegExp(`/author/${a.slug}$`));
+      await page.goto(`/author/${a.slug}`);
+      await expect(page.locator('.author-name')).toHaveText(a.name);
+      await expect(page.locator('.author-bio')).toHaveText(bio);
+      const pic = page.locator('.author-pic img');
+      await expect(pic).toBeVisible();
+      expect(await pic.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), 'picture loaded').toBe(true);
+    } finally {
+      sql(info, 'UPDATE authors SET bio = ?, media_id = ? WHERE id = ?', a.bio ?? '', a.media_id ?? 0, a.id);
+      if (!a.media_id) sql(info, 'UPDATE authors SET media_id = NULL WHERE id = ?', a.id);
+    }
+  });
+});
+
+test('story editor: Breaking news alone is enough, no category needed; with neither the story is not saved', async ({ page }, info) => {
+  // Owner, 2026-12-04 (task B27): tick Breaking news and save; the story goes to the Breaking news category (/breaking).
+  await login(page, users.admin);
+  await page.goto('/admin/stories/new');
+  await page.locator('#editor[data-ready]').waitFor();
+  const title = uniq(info, 'Breaking only');
+  await page.fill('#ed-title', title);
+  await page.locator('#ed-body').click();
+  await page.keyboard.type('Breaking news text.');
+  await part(page, 'details');
+  await expect(page.locator('.ed-cat-list input:checked')).toHaveCount(0);
+  // Neither a category nor Breaking news: not saved, and the message says what to do.
+  await page.click('.ed-save');
+  await expect(page.locator('.ed-error')).toContainText('Please tick a category, or tick Breaking news');
+  expect(sql(info, 'SELECT COUNT(*) AS n FROM posts WHERE title = ?', title)[0].n).toBe(0);
+  await page.check('#ed-featured');
+  await expect(page.locator('.seo-url')).toContainText('/breaking/');
+  await page.click('.ed-save');
+  await expect(page.locator('.ed-saved')).toContainText('Saved', { timeout: 15_000 });
+  const row = sql(info, 'SELECT p.status, p.featured, c.slug AS cat FROM posts p JOIN categories c ON c.id = p.category_id WHERE p.title = ?', title);
+  expect(row).toEqual([{ status: 'draft', featured: 1, cat: 'breaking' }]);
+  // Opened again: Breaking news is ticked, and so is its category (the story's main category now).
+  await page.reload();
+  await page.locator('#editor[data-ready]').waitFor();
+  await part(page, 'details');
+  await expect(page.locator('#ed-featured')).toBeChecked();
+  await expect(page.locator('.ed-cat-list input:checked')).toHaveValue(String(sql(info, "SELECT id FROM categories WHERE slug = 'breaking'")[0].id));
 });
 
 test('sample stories keep working with the authors table', async ({ page }, info) => {

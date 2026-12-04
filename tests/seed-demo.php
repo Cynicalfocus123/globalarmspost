@@ -107,6 +107,8 @@ foreach ($stories as $i => [$slugCat, $title, $live, $sticky, $tags]) {
         $authors[$i % 5], $authorId[$authors[$i % 5]], $cat[$slugCat], $media[$i % 12], 'published', $sticky, $live, (97 * ($i + 3)) % 1000, $published, $updated, $published,
     ]);
     $id = (int) db()->lastInsertId();
+    // Today's reads (task F28: the Trending row follows reads), as a site that is being read has them.
+    q('INSERT INTO post_views_daily (post_id, day, views) VALUES (?, ?, ?)', [$id, gmdate('Y-m-d'), (97 * ($i + 3)) % 1000]);
     if ($i < 4) { // the homepage's top section shows Featured stories only (2026-11-16)
         q('UPDATE posts SET featured = 1 WHERE id = ?', [$id]);
     }

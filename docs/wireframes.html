@@ -970,6 +970,39 @@ h2.sec{font:600 20px/1.3 Georgia,serif;margin:40px 0 4px}
 </div></div>
 </div>
 
+<!-- 11. Author page, 2026-12-04 (task B26) -->
+<h2 class="sec">11. Author page (/author/jane-doe), 2026-12-04 (task B26)</h2>
+<p class="sub">The byline on a story ("By <u>Jane Doe</u>") opens the author's page: the picture and short bio saved in Admin → Authors, how many stories, then every story by that author, newest first, 20 a page, like the tag page. For Google News: a real person behind each story (ProfilePage JSON-LD). An author with no public story has no page.</p>
+<div class="row">
+<div><div class="lb">Desktop</div>
+<div class="pg">
+  <div style="display:flex;gap:14px;align-items:flex-start;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:12px">
+    <div style="width:70px;height:70px;border-radius:50%;background:#cfd4dc;flex:none"></div>
+    <div><div style="font:700 9px Arial;letter-spacing:.12em;color:var(--red)">AUTHOR</div>
+      <div style="font:600 22px Georgia,serif;margin:2px 0 6px">Jane Doe</div>
+      <div style="font-size:11.5px;line-height:1.5;max-width:46ch">Jane covers air power and space. Before that, ten years at sea. (The bio from Admin → Authors; its line breaks are kept.)</div>
+      <div style="font-size:10px;color:#888;margin-top:4px">42 stories on Global Arms Post</div></div>
+  </div>
+  <div class="sh"><b>Stories by Jane Doe</b></div>
+  <div class="mr"><div><div class="t" style="height:14px;margin-top:6px"></div><div class="t" style="height:14px;width:55%"></div><div class="s"></div><div class="tm" style="margin-top:6px">By Jane Doe · December 4, 2026</div></div><div class="im" style="height:96px"></div></div>
+  <div class="mr"><div><div class="t" style="height:14px;margin-top:6px"></div><div class="t" style="height:14px;width:40%"></div><div class="s"></div><div class="tm" style="margin-top:6px">By Jane Doe · December 3, 2026</div></div><div class="im" style="height:96px"></div></div>
+  <div style="display:flex;gap:8px;justify-content:center;margin-top:12px"><span class="btn">‹ Newer</span><span style="font-size:11px;color:#777;align-self:center">Page 2</span><span class="btn">Older ›</span></div>
+  <span class="note">No picture saved: the name and bio start at the left. No bio: only the name and the count.</span>
+</div></div>
+<div><div class="lb">Phone</div>
+<div class="ph">
+  <div style="display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid #ddd;padding-bottom:10px;margin-bottom:10px">
+    <div style="width:44px;height:44px;border-radius:50%;background:#cfd4dc;flex:none"></div>
+    <div><div style="font:700 8px Arial;letter-spacing:.12em;color:var(--red)">AUTHOR</div><b style="font:600 16px Georgia,serif">Jane Doe</b>
+      <div style="font-size:10.5px;line-height:1.45">Jane covers air power and space…</div></div>
+  </div>
+  <div class="mr"><div><div class="t"></div><div class="t" style="width:60%"></div><div class="tm">Dec 4</div></div><div class="im"></div></div>
+  <div class="mr"><div><div class="t"></div><div class="t" style="width:50%"></div><div class="tm">Dec 3</div></div><div class="im"></div></div>
+</div>
+<p class="foot">Story page: the author's name in the byline is the link (red + underline on hover). Admin → Authors → Edit has a "View author page" button.</p>
+</div>
+</div>
+
 </main>
 </body>
 </html>

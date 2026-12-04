@@ -446,7 +446,7 @@
       var parts = h.split('?')[0].split('/').filter(Boolean);
       var url = '/';
       if (parts[0] === 'news' && parts[1]) url = '/news/' + encodeURIComponent(parts[1]);
-      else if ((parts[0] === 'tag') && parts[1]) url = '/tag/' + encodeURIComponent(parts[1]);
+      else if ((parts[0] === 'tag' || parts[0] === 'author') && parts[1]) url = '/' + parts[0] + '/' + encodeURIComponent(parts[1]);
       else if (parts[0] === 'search') url = '/search';
       else if (parts.length) url = '/' + encodeURIComponent(parts[parts.length - 1]);
       current = h;
