@@ -87,6 +87,12 @@ too short / paywall, not about defense or world politics) and the ranked breakin
 Left out on purpose: Reuters, WSJ, Washington Post, Economist (paywall or block), Sky News (blocks bots), The Guardian
 (the site's importer gets HTTP 403), UPI and Euronews (text too short).
 
+**Same news, other words** (2026-12-04): besides the headline check (`same_story()`, the last 5 days), the importer
+compares each new story's text (headline + summary + the first 400 characters, `story_text()` / `same_story_text()`:
+40 % of the words, or 30 % and 3 of the same names) with the stories already posted automatically that day (breaking
+news and every category) and the ones of the same run. Only the same day: over a week, different stories about the
+same war look alike. In the test this caught 2 of 3 extra copies of one Rubio / NATO story.
+
 **The day** for "N per category per day" and "4 breaking news a day" is the **Los Angeles date** (`DAY_TZ` in the
 importer; a count saved under the old Bangkok day starts over once).
 
