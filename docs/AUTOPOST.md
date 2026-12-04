@@ -69,11 +69,29 @@ network), pinned to the checked address with every redirect checked again (`app/
 
 **Breaking news run** (`run-breaking.sh now`, started by `run-daily.sh` after its random wait, before the categories): `--check`, then `import-articles.php --need breaking` (how many of the
 day's 4 are still to come, or "full"), a random wait of 0–25 min, `python -m newsbot run --per-category 4 --days 1
---category breaking` (one Google News search `site_searches.breaking` + the publishers' feeds; any good defense story;
-lists the 4 + a spare), then `import-articles.php /opt/newsbot/out/breaking.json --auto --breaking`: at most 4 new
+--category breaking` (since 2026-12-04: first the world news sites' own feeds, `for: [breaking]` in `config.yaml`:
+BBC World, Al Jazeera, ABC News International, The Independent World, CNN World; taking turns between
+them, newest first; then the defense publishers' feeds; the Google News search `site_searches.breaking` = "world news
+OR geopolitics OR world politics OR war OR ceasefire OR missile strike OR NATO OR sanctions" last; each story must
+pass the war / defense / world politics keyword check; up to 40 read; the list is ranked by war / world politics words
+in the headline, so the site's 4 are the strongest and the rest are spares), then `import-articles.php /opt/newsbot/out/breaking.json --auto --breaking`: at most 4 new
 stories a day in all, Breaking news ticked, counted apart from the categories (`autopost_day.breaking`). The same
 rules as the daily run: never the same news twice, refusing publishers skipped, polite pauses. By hand:
 `/opt/newsbot/run-breaking.sh now`.
+
+**Google News refuses the VPS** (2026-12-03: all 20 Google links failed, `resolved=0 errors=20`, 0 breaking news
+stories; the categories were fine because they read the publishers' feeds first): after 3 Google links in a row fail,
+the bot stops asking Google for that run and uses the feeds; a failed Google link does not count as a read. The log
+(`breaking.log`, `daily.log`) now lists why candidates were not used (`not used: ...`: Google link not opened, blocked,
+too short / paywall, not about defense or world politics) and the ranked breaking list (`breaking: N in headline`).
+Left out on purpose: Reuters, WSJ, Washington Post, Economist (paywall or block), Sky News (blocks bots), The Guardian and France 24
+(the site's importer gets HTTP 403; France 24 only from the VPS), UPI and Euronews (text too short).
+
+**Same news, other words** (2026-12-04): besides the headline check (`same_story()`, the last 5 days), the importer
+compares each new story's text (headline + summary + the first 400 characters, `story_text()` / `same_story_text()`:
+40 % of the words, or 30 % and 3 of the same names) with the stories already posted automatically that day (breaking
+news and every category) and the ones of the same run. Only the same day: over a week, different stories about the
+same war look alike. In the test this caught 2 of 3 extra copies of one Rubio / NATO story.
 
 **The day** for "N per category per day" and "4 breaking news a day" is the **Los Angeles date** (`DAY_TZ` in the
 importer; a count saved under the old Bangkok day starts over once).

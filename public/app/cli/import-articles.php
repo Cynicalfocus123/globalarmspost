@@ -230,6 +230,54 @@ function same_story(string $a, string $b): bool
 }
 
 /**
+ * The text a story is compared by when the headlines alone do not tell (owner, 2026-12-04: "Russia Not Genuinely
+ * Interested in Ending War in Ukraine: US Secretary of State Tells NATO Allies" and "Marco Rubio Tells NATO Allies
+ * Russia Not Serious About Ukraine Peace Deal" would both have been posted): headline + summary + the start of the text.
+ */
+function story_text(string $title, string $excerpt, string $body): string
+{
+    return $title . '. ' . mb_substr(trim($excerpt . ' ' . plain($body)), 0, 400);
+}
+
+/**
+ * The same news by its text: at least 40 % of the words of the shorter text in the other one, or 30 % and at least
+ * 3 of the same names (people, places, groups). Only used for the stories of the same day's automatic runs: in the
+ * 2026-12-04 test the same news scored 0.30-0.88 and different news at most 0.22, but over the site's last 200
+ * stories different news of the same week (the same war, the same country) also reached 0.40.
+ */
+function same_story_text(string $a, string $b): bool
+{
+    static $small = ['the', 'and', 'for', 'with', 'from', 'are', 'its', 'new', 'after', 'over', 'into', 'out', 'says', 'say',
+        'said', 'will', 'has', 'have', 'than', 'more', 'first', 'report', 'news', 'amid', 'about', 'how', 'why', 'what', 'who',
+        'not', 'this', 'that', 'his', 'her', 'was', 'were', 'had', 'been', 'their', 'they', 'she', 'which', 'would', 'could',
+        'also', 'but'];
+    $words = static function (string $t) use ($small): array {
+        preg_match_all('~[\p{L}\p{N}]+~u', str_replace(['U.S.', 'u.s.'], 'us', $t), $m);
+        $out = [];
+        foreach ($m[0] as $w) {
+            $w = mb_strtolower($w);
+            if (mb_strlen($w) > 2 && !in_array($w, $small, true)) {
+                $out[$w] = true;
+            }
+        }
+        return $out;
+    };
+    $names = static function (string $t): array {
+        // Capitalised words that do not start a sentence or the text: people, places, groups.
+        preg_match_all('~(?<![.!?:]\s)(?<!^)\b\p{Lu}\p{L}{2,}~u', $t, $m);
+        return array_fill_keys(array_map('mb_strtolower', $m[0]), true);
+    };
+    $x = $words($a);
+    $y = $words($b);
+    $small2 = min(count($x), count($y));
+    if ($small2 === 0) {
+        return false;
+    }
+    $share = count(array_intersect_key($x, $y)) / $small2;
+    return $share >= 0.40 || ($share >= 0.30 && count(array_intersect_key($names($a), $names($b))) >= 3);
+}
+
+/**
  * Download the main picture and store it with the site's own code (WebP + AVIF). Returns the media id, 0 when it
  * could not be loaded, or -1 when it is the same picture as a story posted in the last days ($seen: fingerprints).
  * @param array<string, string> $seen picture fingerprint (sha1) => date
@@ -468,6 +516,11 @@ $pictures = array_filter(is_array($pictures) ? $pictures : [], static fn ($d): b
 // Headlines of the last 5 days on the site: a new story about the same event is not posted again.
 $recentTitles = array_map(static fn (array $r): string => (string) $r['title'],
     q_all('SELECT title FROM posts WHERE published_at >= ? ORDER BY published_at DESC', [gmdate('Y-m-d H:i:s', time() - 5 * 86400)]));
+// Today's automatic stories (breaking news and every category's run) by their text: the same news from another site
+// with other words in its headline is not posted twice on the same day (2026-12-04).
+$todayIds = array_values(array_filter(array_map(static fn ($s): int => (int) (is_array($s) ? ($s['id'] ?? 0) : 0), (array) $day['stories'])));
+$todayTexts = $todayIds === [] ? [] : array_map(static fn (array $r): array => [(string) $r['title'], story_text((string) $r['title'], (string) $r['excerpt'], (string) $r['body'])],
+    q_all('SELECT title, excerpt, body FROM posts WHERE id IN (' . implode(',', array_fill(0, count($todayIds), '?')) . ')', $todayIds));
 echo gmdate('Y-m-d H:i') . ' UTC: ' . count($items) . ' articles in the list'
     . ($breaking ? ', breaking news: ' . max(0, BREAKING_PER_DAY - $breakingDone) . ' more today' : ($quota > 0 ? ", at most $quota new per category" : '')) . ".\n"
     . ($dry ? "DRY RUN: nothing is saved.\n" : '') . "\n";
@@ -599,6 +652,15 @@ foreach ($ready as $r) {
             break;
         }
     }
+    $text = story_text($title, $excerpt, implode(' ', $blocks));
+    if ($twin === '') {
+        foreach ($todayTexts as [$tt, $ttText]) {
+            if (same_story_text($text, $ttText)) {
+                $twin = $tt;
+                break;
+            }
+        }
+    }
     if ($twin !== '') {
         echo "  skip (same news as \"" . mb_substr($twin, 0, 70) . "\"): $title\n";
         $skipped++;
@@ -619,6 +681,7 @@ foreach ($ready as $r) {
             $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
         }
         $recentTitles[] = $title;
+        $todayTexts[] = [$title, $text];
         continue;
     }
 
@@ -655,6 +718,7 @@ foreach ($ready as $r) {
         $done[$it['cat']] = ($done[$it['cat']] ?? 0) + 1;
     }
     $recentTitles[] = $title;
+    $todayTexts[] = [$title, $text];
 }
 if (!$dry) {
     cache_clear();
