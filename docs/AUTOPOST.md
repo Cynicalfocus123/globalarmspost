@@ -70,7 +70,7 @@ network), pinned to the checked address with every redirect checked again (`app/
 **Breaking news run** (`run-breaking.sh now`, started by `run-daily.sh` after its random wait, before the categories): `--check`, then `import-articles.php --need breaking` (how many of the
 day's 4 are still to come, or "full"), a random wait of 0–25 min, `python -m newsbot run --per-category 4 --days 1
 --category breaking` (since 2026-12-04: first the world news sites' own feeds, `for: [breaking]` in `config.yaml`:
-BBC World, Al Jazeera, France 24, ABC News International, The Independent World, CNN World; taking turns between
+BBC World, Al Jazeera, ABC News International, The Independent World, CNN World; taking turns between
 them, newest first; then the defense publishers' feeds; the Google News search `site_searches.breaking` = "world news
 OR geopolitics OR world politics OR war OR ceasefire OR missile strike OR NATO OR sanctions" last; each story must
 pass the war / defense / world politics keyword check; up to 40 read; the list is ranked by war / world politics words
@@ -84,8 +84,8 @@ stories; the categories were fine because they read the publishers' feeds first)
 the bot stops asking Google for that run and uses the feeds; a failed Google link does not count as a read. The log
 (`breaking.log`, `daily.log`) now lists why candidates were not used (`not used: ...`: Google link not opened, blocked,
 too short / paywall, not about defense or world politics) and the ranked breaking list (`breaking: N in headline`).
-Left out on purpose: Reuters, WSJ, Washington Post, Economist (paywall or block), Sky News (blocks bots), The Guardian
-(the site's importer gets HTTP 403), UPI and Euronews (text too short).
+Left out on purpose: Reuters, WSJ, Washington Post, Economist (paywall or block), Sky News (blocks bots), The Guardian and France 24
+(the site's importer gets HTTP 403; France 24 only from the VPS), UPI and Euronews (text too short).
 
 **Same news, other words** (2026-12-04): besides the headline check (`same_story()`, the last 5 days), the importer
 compares each new story's text (headline + summary + the first 400 characters, `story_text()` / `same_story_text()`:
